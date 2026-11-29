@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import access, pictograms
@@ -161,8 +161,28 @@ def calendar_page(
     )
 
 
+def _since_label(days: int | None) -> str:
+    if days is None:
+        return "Never"
+    if days == 0:
+        return "Today"
+    return "1 day ago" if days == 1 else f"{days} days ago"
+
+
 @router.get("/habits", response_class=HTMLResponse)
-def habits_page(request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
+def habits_page(
+    request: Request,
+    user: User = Depends(page_user),
+    db: Session = Depends(get_db),
+    today: date = Depends(user_today),
+):
+    # Days since each habit was last done (approved); missed/pending/planned entries don't count.
+    last_done = db.execute(
+        select(Entry.habit_id, func.max(Entry.date))
+        .where(Entry.user_id == user.id, Entry.status == "done", Entry.date <= today)
+        .group_by(Entry.habit_id)
+    ).all()
+    since = {habit_id: _since_label((today - d).days) for habit_id, d in last_done}
     habits = db.scalars(
         select(Habit).where(Habit.user_id == user.id).order_by(Habit.archived, Habit.name)
     ).all()
@@ -175,6 +195,7 @@ def habits_page(request: Request, user: User = Depends(page_user), db: Session =
         {
             "user": user,
             "habits": habits,
+            "since": since,
             "levels": levels,
             "catalogue": pictograms.catalogue(),
             "default_picto": pictograms.DEFAULT_KEY,

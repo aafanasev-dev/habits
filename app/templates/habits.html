@@ -11,6 +11,7 @@
       <div class="grow">
         <strong>{{ h.name }}</strong>{% if h.level %} <span class="tag">{{ h.level.name }}</span>{% endif %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
         {% if h.description %}<div class="muted">{{ h.description }}</div>{% endif %}
+        <div class="muted since">Last done: {{ since.get(h.id, "Never") }}</div>
       </div>
       {% if h.archived %}
       <button class="btn small" data-restore="{{ h.id }}">Restore</button>

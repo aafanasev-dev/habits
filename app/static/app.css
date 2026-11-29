@@ -65,6 +65,7 @@ h1 { font-size: 1.4rem; }
 h2 { font-size: 1.1rem; }
 h3 { font-size: .95rem; margin-top: 1.2em; }
 .muted { color: var(--muted); }
+.since { font-size: .85rem; }
 .empty { color: var(--muted); padding: .5em 0; }
 code { font-size: .9em; }
 

@@ -198,3 +198,33 @@ def test_dev_login_disabled_returns_404(monkeypatch):
     assert TestClient(app).get("/auth/dev").status_code == 404
 
 
+
+
+def test_habits_page_days_since_last_done(alice):
+    import re
+
+    def add(h, day, status):
+        r = alice.post("/api/entries", json={"habit_id": h["id"], "date": day.isoformat(), "status": status})
+        assert r.status_code == 201, r.text
+
+    make_habit(alice, name="Alpha")  # no entries
+    b = make_habit(alice, name="Bravo")
+    add(b, TODAY - timedelta(days=3), "done")
+    add(b, YESTERDAY, "done")
+    c = make_habit(alice, name="Charlie")
+    add(c, TODAY, "done")
+    d = make_habit(alice, name="Delta")
+    add(d, YESTERDAY, "planned")  # pending, not done
+    add(d, TOMORROW, "planned")
+    e = make_habit(alice, name="Echo")
+    add(e, TODAY - timedelta(days=5), "done")
+
+    page = alice.get("/habits").text
+    since = dict(re.findall(r"<strong>(\w+)</strong>.*?Last done: ([^<]+)</div>", page, re.S))
+    assert since == {
+        "Alpha": "Never",
+        "Bravo": "1 day ago",
+        "Charlie": "Today",
+        "Delta": "Never",
+        "Echo": "5 days ago",
+    }
