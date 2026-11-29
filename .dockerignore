@@ -1,0 +1,11 @@
+.git
+.idea
+.env
+data
+tests
+**/__pycache__
+*.pyc
+.venv
+venv
+habits.json
+db-credentials.json

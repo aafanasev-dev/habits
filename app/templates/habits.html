@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Habits{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Your habits</h1>
+  {% if not habits %}<p class="empty">No habits yet. Add one below.</p>{% endif %}
+  <ul class="list">
+    {% for h in habits %}
+    <li class="{{ 'archived' if h.archived }}">
+      {{ picto_for(h, "pending" if h.level and h.level.glow_color else "done") }}
+      <div class="grow">
+        <strong>{{ h.name }}</strong>{% if h.level %} <span class="tag">{{ h.level.name }}</span>{% endif %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
+        {% if h.description %}<div class="muted">{{ h.description }}</div>{% endif %}
+      </div>
+      {% if h.archived %}
+      <button class="btn small" data-restore="{{ h.id }}">Restore</button>
+      {% else %}
+      <button class="btn small" data-edit='{{ {"id": h.id, "name": h.name, "description": h.description, "pictogram": h.pictogram, "level_id": h.level_id}|tojson }}'>Edit</button>
+      <button class="btn small ghost" data-archive="{{ h.id }}">Archive</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card habits-form-card">
+  <h2 id="form-title">New habit</h2>
+  <form id="habit-form" class="stack">
+    <input type="hidden" name="id">
+    <label>Name <input name="name" required maxlength="200" placeholder="e.g. Morning run"></label>
+    <label>Description <textarea name="description" rows="2" placeholder="Optional"></textarea></label>
+    <label>Level
+      <select name="level_id">
+        <option value="">No level</option>
+        {% for l in levels %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}
+      </select>
+      {% if not levels %}<small class="muted">Define levels on the <a href="/levels">Levels</a> page to give habits a glow color.</small>{% endif %}
+    </label>
+    <fieldset class="picto-field">
+      <legend>Pictogram</legend>
+      <input type="hidden" name="pictogram" value="{{ default_picto }}">
+
+      <div class="color-row">
+        <span class="picker-group-label">Color</span>
+        <div class="color-select">
+          <button type="button" class="btn color-button" id="color-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="color-panel">
+            <span class="swatch" id="color-swatch"></span>
+            <span id="color-name">Blue</span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="color-panel" id="color-panel" role="listbox" aria-label="Pictogram color" hidden>
+            <button type="button" class="swatch-option" role="option" data-color="" title="Original color">
+              <span class="swatch original"></span><span>Original</span>
+            </button>
+            {% for c in catalogue.colors %}
+            <button type="button" class="swatch-option" role="option" data-color="{{ c.name }}" data-hex="{{ c.hex }}" title="{{ c.name|capitalize }}">
+              <span class="swatch" style="background:{{ c.hex }}"></span><span>{{ c.name|capitalize }}</span>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="picker-group-label">Icons</div>
+      <div class="picker" role="radiogroup" aria-label="Icons">
+        {% for i in catalogue.icons %}
+        <button type="button" class="picker-item" role="radio" aria-checked="false" data-form="{{ i.form }}" data-hex="{{ i.hex }}" aria-label="{{ i.label }}" title="{{ i.label|capitalize }}">{{ i.svg|safe }}</button>
+        {% endfor %}
+      </div>
+      <div class="picker-group-label">Shapes</div>
+      <div class="picker" role="radiogroup" aria-label="Shapes">
+        {% for s in catalogue.shapes %}
+        <button type="button" class="picker-item" role="radio" aria-checked="false" data-form="{{ s.form }}" aria-label="{{ s.label }}" title="{{ s.label|capitalize }}">{{ s.svg|safe }}</button>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="row">
+      <button class="btn primary" type="submit">Save</button>
+      <button class="btn ghost" type="button" id="cancel-edit" hidden>Cancel</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='habits.js') }}"></script>{% endblock %}

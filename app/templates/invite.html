@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Invite · Habits{% endblock %}
+{% block content %}
+<section class="login card">
+  <div class="login-pictos">
+    {{ render_picto("icon:heart", "done") }}{{ render_picto("icon:book", "pending", "#fb8c00") }}{{ render_picto("icon:dumbbell", "planned") }}
+  </div>
+  {% if valid %}
+  <h1>You've been invited to Habits</h1>
+  <p class="muted">Sign in with Google to accept the invite. This link works only once.</p>
+  {% if google_configured %}
+  <a class="btn primary google" href="/auth/google">Sign in with Google</a>
+  {% else %}
+  <p class="warn">Google sign-in is not configured on this server.</p>
+  {% endif %}
+  {% if dev_login %}
+  <form action="/auth/dev" method="get" class="dev-login">
+    <input name="email" type="email" placeholder="you@example.com" aria-label="Dev email" required>
+    <button class="btn" type="submit">Dev sign-in</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <h1>Invite not valid</h1>
+  <p class="muted">This invite link is invalid or has already been used. Ask the admin for a new one.</p>
+  <a class="btn" href="/login">Go to sign in</a>
+  {% endif %}
+</section>
+{% endblock %}

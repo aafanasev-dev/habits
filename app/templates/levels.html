@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Levels{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Levels</h1>
+  <p class="muted">A level gives a habit a glow color. Habits waiting for approval and done habits glow in their level's color. A level can also have no glow.</p>
+  <form id="level-new" class="row wrap">
+    <input name="name" required maxlength="100" placeholder="Level name, e.g. heavy">
+    <input name="glow_color" type="color" value="#fdd835" aria-label="Glow color">
+    <label class="inline"><input type="checkbox" name="no_glow"> no glow</label>
+    <button class="btn primary" type="submit">Add level</button>
+  </form>
+</section>
+
+<section class="card">
+  {% if not levels %}<p class="empty">No levels yet.</p>{% endif %}
+  <ul class="list">
+    {% for l in levels %}
+    <li>
+      <form class="level-row row wrap grow" data-id="{{ l.id }}">
+        {{ render_picto("circle:gray", "pending", l.glow_color) }}
+        <input name="name" value="{{ l.name }}" required maxlength="100" aria-label="Level name">
+        <input name="glow_color" type="color" value="{{ l.glow_color or '#fdd835' }}" aria-label="Glow color">
+        <label class="inline"><input type="checkbox" name="no_glow" {{ 'checked' if not l.glow_color }}> no glow</label>
+        <button class="btn small" type="submit">Save</button>
+        <button class="btn small ghost" type="button" data-delete="{{ l.id }}">Delete</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='levels.js') }}"></script>{% endblock %}

@@ -1,0 +1,200 @@
+from datetime import datetime, timedelta, timezone
+
+from fastapi.testclient import TestClient
+
+from app import pictograms
+from app.main import app
+
+TODAY = datetime.now(timezone.utc).date()  # no tz cookie in tests -> server uses UTC
+YESTERDAY = TODAY - timedelta(days=1)
+TOMORROW = TODAY + timedelta(days=1)
+
+
+def make_habit(client, **kw):
+    body = {"name": "Run", "pictogram": "circle:red", **kw}
+    r = client.post("/api/habits", json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_healthz():
+    assert TestClient(app).get("/healthz").json() == {"status": "ok"}
+
+
+def test_pages_require_login():
+    c = TestClient(app)
+    assert c.get("/", follow_redirects=False).headers["location"] == "/login"
+    assert c.get("/api/habits").status_code == 401
+    assert c.get("/login").status_code == 200
+
+
+def test_pages_render(alice):
+    level = alice.post("/api/levels", json={"name": "heavy", "glow_color": "#FF0000"}).json()
+    h = make_habit(alice, level_id=level["id"])
+    alice.post("/api/entries", json={"habit_id": h["id"], "date": YESTERDAY.isoformat(), "status": "planned"})
+    for path in ("/", "/habits", "/levels", f"/?month={TODAY:%Y-%m}", "/?month=garbage"):
+        r = alice.get(path)
+        assert r.status_code == 200, path
+    page = alice.get("/").text
+    assert "Needs approval" in page
+    assert "--glow:#ff0000" in page
+
+
+NEW_ICONS = {"cap", "can", "coffee", "car", "plane", "friends", "workbook", "cleaning", "washer"}
+
+
+def test_pictogram_catalogue(alice):
+    cat = alice.get("/api/pictograms").json()
+    icons = {i["form"] for i in cat["icons"]}
+    assert icons == {f"icon:{n}" for n in
+                     {"heart", "bottle", "dumbbell", "beach", "computer", "book", "bed"} | NEW_ICONS}
+    assert len(cat["shapes"]) == len(pictograms.SHAPES) == 10
+    assert len(cat["colors"]) == len(pictograms.COLORS) == 10
+    # Every icon has its own original color, and none is gray (it would look like "planned").
+    assert len({i["hex"] for i in cat["icons"]}) >= len(icons) - 4
+    assert all(i["hex"] != pictograms.COLORS["gray"] for i in cat["icons"])
+
+
+def test_pictogram_keys():
+    for good in ("icon:car", "icon:car:red", "icon:workbook:purple", "circle:red", "icon:heart"):
+        assert pictograms.is_valid(good), good
+    for bad in ("blob:red", "icon:nope", "icon:", "icon", "circle:", "circle",
+                "icon:car:nope", "icon:car:red:x", "circle:red:x"):
+        assert not pictograms.is_valid(bad), bad
+    assert pictograms.make_key("icon:car", None) == "icon:car"
+    assert pictograms.make_key("icon:car", "red") == "icon:car:red"
+    assert pictograms.make_key("circle", None) == "circle:blue"
+    for key in ("icon:car", "icon:car:red", "star:pink"):
+        assert pictograms.make_key(*pictograms.split_key(key)) == key
+
+
+def test_habit_with_recolored_icon(alice):
+    for bad in ("blob:red", "icon:nope", "icon:car:nope", "icon:car:red:x"):
+        assert alice.post("/api/habits", json={"name": "x", "pictogram": bad}).status_code == 422, bad
+    h = make_habit(alice, name="Notes", pictogram="icon:workbook:purple")
+    assert h["pictogram"] == "icon:workbook:purple"
+    assert alice.post("/api/habits", json={"name": "Sleep", "pictogram": "icon:bed"}).status_code == 201
+    page = alice.get("/habits").text
+    assert "color:#8e24aa" in page  # the recolored workbook in the list
+
+
+def test_icon_render_colors_and_glow():
+    svg = str(pictograms.render("icon:book", "pending", "#ff0000"))
+    assert 'fill="currentColor"' in svg and "color:#8e24aa" in svg
+    assert "--glow:#ff0000" in svg and "pending" in svg and "glow" in svg
+    assert "color:#e53935" in str(pictograms.render("icon:car:red"))
+    assert "color:#1e88e5" in str(pictograms.render("icon:car"))  # car's original color
+    # Unknown key falls back to the default pictogram instead of crashing.
+    assert "color:#1e88e5" in str(pictograms.render("icon:nope"))
+
+
+def test_habits_page_picker(alice):
+    page = alice.get("/habits").text
+    assert page.count('class="picker-item"') == len(pictograms.ICONS) + len(pictograms.SHAPES)
+    assert page.count('class="swatch-option"') == len(pictograms.COLORS) + 1  # + Original
+    assert 'id="color-panel"' in page
+    # "Your habits" comes before the form.
+    assert page.index("Your habits") < page.index('id="habit-form"')
+
+
+def test_theme_toggle_on_every_page(alice):
+    assert 'id="theme-toggle"' in alice.get("/").text
+    from fastapi.testclient import TestClient
+    from app.main import app
+    assert 'id="theme-toggle"' in TestClient(app).get("/login").text
+
+
+def test_calendar_popup_data_is_escaped(alice):
+    h = make_habit(alice, name="Read <i>", description="20 pages <b>daily</b>", pictogram="icon:book")
+    alice.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat()})
+    page = alice.get("/").text
+    assert 'class="picto-tip"' in page
+    assert 'data-desc="20 pages &lt;b&gt;daily&lt;/b&gt;"' in page
+    assert 'data-name="Read &lt;i&gt;"' in page
+    assert "<b>daily</b>" not in page  # also escaped inside the JSON blob
+
+
+def test_level_crud_and_no_glow(alice):
+    r = alice.post("/api/levels", json={"name": "light", "glow_color": None})
+    assert r.status_code == 201 and r.json()["glow_color"] is None
+    assert alice.post("/api/levels", json={"name": "bad", "glow_color": "red"}).status_code == 422
+    lid = r.json()["id"]
+    assert alice.patch(f"/api/levels/{lid}", json={"glow_color": "#00ff00"}).json()["glow_color"] == "#00ff00"
+    h = make_habit(alice, level_id=lid)
+    assert alice.delete(f"/api/levels/{lid}").status_code == 204
+    habits = alice.get("/api/habits").json()
+    assert habits[0]["id"] == h["id"] and habits[0]["level_id"] is None
+
+
+def test_habit_archive_hides_but_keeps_entries(alice):
+    h = make_habit(alice)
+    alice.post("/api/entries", json={"habit_id": h["id"], "date": YESTERDAY.isoformat()})
+    assert alice.delete(f"/api/habits/{h['id']}").status_code == 204
+    assert alice.get("/api/habits").json() == []
+    assert len(alice.get("/api/habits", params={"include_archived": True}).json()) == 1
+    entries = alice.get("/api/entries", params={"from": YESTERDAY, "to": TODAY}).json()
+    assert len(entries) == 1
+    r = alice.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat()})
+    assert r.status_code == 400
+
+
+def test_entry_states_and_date_rules(alice):
+    h = make_habit(alice)
+    # Future: defaults to planned, cannot be done.
+    fut = alice.post("/api/entries", json={"habit_id": h["id"], "date": TOMORROW.isoformat()})
+    assert fut.json()["state"] == "planned"
+    bad = alice.post("/api/entries", json={"habit_id": h["id"], "date": (TOMORROW + timedelta(days=1)).isoformat(), "status": "done"})
+    assert bad.status_code == 400
+    assert alice.post(f"/api/entries/{fut.json()['id']}/approve").status_code == 400
+
+    # Past/today: default is done (logging something that happened).
+    logged = alice.post("/api/entries", json={"habit_id": h["id"], "date": YESTERDAY.isoformat()})
+    assert logged.json()["state"] == "done"
+
+    # Planned for today -> pending until approved.
+    planned = alice.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat(), "status": "planned"}).json()
+    assert planned["state"] == "pending"
+    assert alice.post(f"/api/entries/{planned['id']}/approve").json()["state"] == "done"
+    assert alice.post(f"/api/entries/{planned['id']}/miss").json()["state"] == "missed"
+    assert alice.post(f"/api/entries/{planned['id']}/reset").json()["state"] == "pending"
+
+    # Same habit twice on one day.
+    dup = alice.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat()})
+    assert dup.status_code == 409
+
+    assert alice.delete(f"/api/entries/{planned['id']}").status_code == 204
+
+
+def test_users_are_isolated(alice, bob):
+    level = alice.post("/api/levels", json={"name": "heavy"}).json()
+    h = make_habit(alice)
+    e = alice.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat()}).json()
+
+    assert bob.get("/api/habits").json() == []
+    assert bob.get("/api/levels").json() == []
+    assert bob.get("/api/entries", params={"from": TODAY, "to": TODAY}).json() == []
+    assert bob.patch(f"/api/habits/{h['id']}", json={"name": "hacked"}).status_code == 404
+    assert bob.delete(f"/api/levels/{level['id']}").status_code == 404
+    assert bob.post(f"/api/entries/{e['id']}/miss").status_code == 404
+    assert bob.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat()}).status_code == 404
+    # Bob cannot attach Alice's level to his habit.
+    assert bob.post("/api/habits", json={"name": "x", "level_id": level["id"]}).status_code == 404
+
+
+def test_timezone_cookie_changes_today(alice):
+    h = make_habit(alice)
+    # Pacific/Kiritimati is UTC+14: its "today" is at or ahead of UTC's.
+    alice.cookies.set("tz", "Pacific/Kiritimati")
+    kiri_today = datetime.now(timezone(timedelta(hours=14))).date()
+    r = alice.post("/api/entries", json={"habit_id": h["id"], "date": kiri_today.isoformat(), "status": "done"})
+    assert r.status_code == 201
+    alice.cookies.set("tz", "Not/AZone")
+    assert alice.get("/").status_code == 200
+
+
+def test_dev_login_disabled_returns_404(monkeypatch):
+    from app import auth
+    monkeypatch.setattr(auth.settings, "dev_login", False)
+    assert TestClient(app).get("/auth/dev").status_code == 404
+
+

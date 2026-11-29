@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Habits{% endblock %}
+{% block content %}
+<section class="login card">
+  <div class="login-pictos">
+    {{ render_picto("circle:red", "done") }}{{ render_picto("triangle:green", "pending", "#43a047") }}{{ render_picto("square:blue", "planned") }}
+  </div>
+  <h1>Habits tracker</h1>
+  <p class="muted">Plan recurring actions and check whether you follow the plan.</p>
+  {% if error %}<p class="warn" role="alert">{{ error }}</p>{% endif %}
+  {% if google_configured %}
+  <a class="btn primary google" href="/auth/google">Sign in with Google</a>
+  {% else %}
+  <p class="warn">Google sign-in is not configured. Set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> (see <code>docs/google-oauth-setup.md</code>).</p>
+  {% endif %}
+  {% if dev_login %}
+  <form action="/auth/dev" method="get" class="dev-login">
+    <input name="email" type="email" value="dev@example.com" aria-label="Dev email">
+    <button class="btn" type="submit">Dev sign-in</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ month.strftime("%B %Y") }} · Habits{% endblock %}
+{% block content %}
+{% if pending %}
+<section class="card pending-strip">
+  <h2>Needs approval <span class="count">{{ pending|length }}</span></h2>
+  <ul>
+    {% for e in pending %}
+    <li data-entry="{{ e.id }}">
+      <span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-state="pending">{{ picto_for(e.habit, "pending") }}</span>
+      <span class="pending-name">{{ e.habit.name }}</span>
+      <span class="muted">{{ e.date.strftime("%a %d %b") }}</span>
+      <span class="actions">
+        <button class="btn small primary" data-action="approve" data-id="{{ e.id }}">Done</button>
+        <button class="btn small" data-action="miss" data-id="{{ e.id }}">Missed</button>
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="month-nav">
+    <a class="btn small ghost" href="/?month={{ prev_month.strftime('%Y-%m') }}" aria-label="Previous month">&larr;</a>
+    <h1>{{ month.strftime("%B %Y") }}</h1>
+    <a class="btn small ghost" href="/?month={{ next_month.strftime('%Y-%m') }}" aria-label="Next month">&rarr;</a>
+    {% if month.year != today.year or month.month != today.month %}
+    <a class="btn small" href="/">Today</a>
+    {% endif %}
+  </div>
+
+  {% if not habits %}
+  <p class="empty">You have no habits yet. <a href="/habits">Create your first habit</a>, then click a day to put it on the calendar.</p>
+  {% endif %}
+
+  <div class="calendar">
+    {% for name in weekday_names %}<div class="weekday">{{ name }}</div>{% endfor %}
+    {% for week in weeks %}{% for d in week %}
+    <button type="button"
+      class="day{{ ' other-month' if d.month != month.month }}{{ ' today' if d == today }}{{ ' future' if d > today }}"
+      data-date="{{ d.isoformat() }}" aria-label="{{ d.strftime('%A %d %B') }}">
+      <span class="daynum">{{ d.day }}</span>
+      <span class="day-pictos">
+        {% for e in by_day.get(d, []) %}{% set st = e.display_state(today) %}<span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-state="{{ st }}">{{ picto_for(e.habit, st) }}</span>{% endfor %}
+      </span>
+    </button>
+    {% endfor %}{% endfor %}
+  </div>
+
+  <div class="legend muted">
+    <span>{{ render_picto("circle:blue", "planned") }} planned</span>
+    <span>{{ render_picto("circle:blue", "pending", "#fdd835") }} waiting for approval</span>
+    <span>{{ render_picto("circle:blue", "done") }} done</span>
+    <span>{{ render_picto("circle:blue", "missed") }} missed</span>
+  </div>
+</section>
+
+<dialog id="day-dialog">
+  <form method="dialog" class="dialog-head">
+    <h2 id="day-title"></h2>
+    <button class="btn small ghost" aria-label="Close">&times;</button>
+  </form>
+  <div id="day-entries"></div>
+  <h3 id="add-title">Add habit</h3>
+  <div id="day-add"></div>
+</dialog>
+
+<script id="calendar-data" type="application/json">{{ js_data|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='calendar.js') }}"></script>{% endblock %}

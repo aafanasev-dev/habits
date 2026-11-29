@@ -1,0 +1,161 @@
+(function () {
+  const form = document.getElementById("habit-form");
+  const pictoInput = form.elements.pictogram;
+  const cancel = document.getElementById("cancel-edit");
+  const formTitle = document.getElementById("form-title");
+  const items = Array.from(form.querySelectorAll(".picker-item"));
+
+  const colorButton = document.getElementById("color-button");
+  const colorPanel = document.getElementById("color-panel");
+  const colorSwatch = document.getElementById("color-swatch");
+  const colorName = document.getElementById("color-name");
+  const options = Array.from(colorPanel.querySelectorAll(".swatch-option"));
+  const originalOption = options.find(o => !o.dataset.color);
+  const hexOf = Object.fromEntries(options.filter(o => o.dataset.color).map(o => [o.dataset.color, o.dataset.hex]));
+
+  // Pictogram = form ("icon:book" or "circle") + color (palette name, or null = icon's original).
+  const state = { form: "circle", color: "blue" };
+
+  const isIcon = (f) => f.startsWith("icon:");
+  function makeKey(f, c) {
+    if (isIcon(f)) return c ? `${f}:${c}` : f;
+    return `${f}:${c || "blue"}`;
+  }
+  function splitKey(key) {
+    const p = key.split(":");
+    if (p[0] === "icon") return { form: `icon:${p[1]}`, color: p[2] || null };
+    return { form: p[0], color: p[1] || "blue" };
+  }
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  function render() {
+    if (!isIcon(state.form) && !state.color) state.color = "blue"; // shapes have no original color
+    pictoInput.value = makeKey(state.form, state.color);
+
+    items.forEach(b => {
+      const selected = b.dataset.form === state.form;
+      b.classList.toggle("selected", selected);
+      b.setAttribute("aria-checked", String(selected));
+      // Live preview: every form in the chosen color; "Original" shows icons in their own color.
+      const svg = b.querySelector("svg");
+      svg.style.color = state.color ? hexOf[state.color] : (b.dataset.hex || hexOf.blue);
+    });
+
+    const selectedItem = items.find(b => b.dataset.form === state.form);
+    if (state.color) {
+      colorSwatch.className = "swatch";
+      colorSwatch.style.background = hexOf[state.color];
+      colorName.textContent = cap(state.color);
+    } else {
+      colorSwatch.className = "swatch original";
+      colorSwatch.style.background = selectedItem ? selectedItem.dataset.hex : "";
+      colorName.textContent = "Original";
+    }
+    originalOption.disabled = !isIcon(state.form);
+    originalOption.title = isIcon(state.form) ? "Original color" : "Shapes have no original color";
+    options.forEach(o => o.setAttribute("aria-selected", String((o.dataset.color || null) === state.color)));
+  }
+
+  function setKey(key) {
+    Object.assign(state, splitKey(key));
+    render();
+  }
+
+  form.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".picker-item");
+    if (!b) return;
+    state.form = b.dataset.form;
+    render();
+  });
+
+  // ---- Color dropdown panel ----
+  function openPanel() {
+    colorPanel.hidden = false;
+    colorButton.setAttribute("aria-expanded", "true");
+    const current = options.find(o => (o.dataset.color || null) === state.color && !o.disabled) || options.find(o => !o.disabled);
+    current && current.focus();
+  }
+  function closePanel(focusButton) {
+    colorPanel.hidden = true;
+    colorButton.setAttribute("aria-expanded", "false");
+    if (focusButton) colorButton.focus();
+  }
+  colorButton.addEventListener("click", () => (colorPanel.hidden ? openPanel() : closePanel(false)));
+  colorPanel.addEventListener("click", (ev) => {
+    const o = ev.target.closest(".swatch-option");
+    if (!o || o.disabled) return;
+    state.color = o.dataset.color || null;
+    render();
+    closePanel(true);
+  });
+  colorPanel.addEventListener("keydown", (ev) => {
+    const enabled = options.filter(o => !o.disabled);
+    const i = enabled.indexOf(document.activeElement);
+    const cols = 4;
+    const moves = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols };
+    if (ev.key in moves) {
+      ev.preventDefault();
+      const next = enabled[Math.min(enabled.length - 1, Math.max(0, i + moves[ev.key]))];
+      next && next.focus();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      closePanel(true);
+    } else if (ev.key === "Tab") {
+      closePanel(false);
+    }
+  });
+  document.addEventListener("click", (ev) => {
+    if (!colorPanel.hidden && !ev.target.closest(".color-select")) closePanel(false);
+  });
+
+  // ---- Save / edit ----
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = form.elements;
+    const body = {
+      name: f.name.value.trim(),
+      description: f.description.value.trim(),
+      pictogram: f.pictogram.value,
+      level_id: f.level_id.value ? Number(f.level_id.value) : null,
+    };
+    if (f.id.value) await api("PATCH", `/api/habits/${f.id.value}`, body);
+    else await api("POST", "/api/habits", body);
+    location.reload();
+  });
+
+  cancel.addEventListener("click", () => {
+    form.reset();
+    form.elements.id.value = "";
+    setKey(pictoInput.defaultValue);
+    cancel.hidden = true;
+    formTitle.textContent = "New habit";
+  });
+
+  document.addEventListener("click", async (ev) => {
+    const edit = ev.target.closest("[data-edit]");
+    const archive = ev.target.closest("[data-archive]");
+    const restore = ev.target.closest("[data-restore]");
+    if (edit) {
+      const h = JSON.parse(edit.dataset.edit);
+      const f = form.elements;
+      f.id.value = h.id;
+      f.name.value = h.name;
+      f.description.value = h.description || "";
+      f.level_id.value = h.level_id || "";
+      setKey(h.pictogram);
+      cancel.hidden = false;
+      formTitle.textContent = "Edit habit";
+      form.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+      f.name.focus({ preventScroll: true });
+    } else if (archive) {
+      if (!confirmClick(archive)) return;
+      await api("DELETE", `/api/habits/${archive.dataset.archive}`);
+      location.reload();
+    } else if (restore) {
+      await api("PATCH", `/api/habits/${restore.dataset.restore}`, { archived: false });
+      location.reload();
+    }
+  });
+
+  setKey(pictoInput.value);
+})();

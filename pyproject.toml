@@ -1,0 +1,9 @@
+[project]
+name = "habits"
+version = "0.1.0"
+description = "Habits tracker: plan and verify recurring actions"
+requires-python = ">=3.12"
+# Runtime dependencies are pinned in requirements.txt (used by the Dockerfile).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

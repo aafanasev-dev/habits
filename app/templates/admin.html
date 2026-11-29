@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Admin · Habits{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Users</h1>
+  <p class="muted">Only these emails can sign in. Banned users can view their data but cannot change it. Remove deletes the user's account and all their data, and takes them off the list.</p>
+  <form id="allow-form" class="row wrap">
+    <input name="email" type="email" required maxlength="320" placeholder="person@gmail.com" aria-label="Email to allow" class="grow">
+    <button class="btn primary" type="submit">Add email</button>
+  </form>
+  <div class="table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Email</th><th>Status</th><th>Source</th><th>Added</th><th></th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><strong>{{ r.email }}</strong>{% if r.name and r.name != r.email %}<div class="muted">{{ r.name }}</div>{% endif %}</td>
+          <td><span class="status status-{{ r.status|replace(' ', '-') }}">{{ r.status }}</span></td>
+          <td class="muted">{{ r.source }}</td>
+          <td class="muted">{{ r.added.strftime("%d %b %Y") if r.added else "" }}</td>
+          <td class="actions">
+            {% if not r.is_admin %}
+              {% if r.registered %}
+                {% if r.banned %}
+                <button class="btn small" data-unban="{{ r.user_id }}">Unban</button>
+                {% else %}
+                <button class="btn small" data-ban="{{ r.user_id }}">Ban</button>
+                {% endif %}
+                <button class="btn small ghost" data-remove-user="{{ r.user_id }}">Remove</button>
+              {% else %}
+                <button class="btn small ghost" data-remove-email="{{ r.email }}">Remove</button>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Invites</h2>
+  <p class="muted">Each invite link works once. The person who opens it signs in with Google and their email is added to the list.</p>
+  <form id="invite-form" class="row wrap">
+    <input name="note" maxlength="200" placeholder="Note (optional), e.g. for Anna" aria-label="Invite note" class="grow">
+    <button class="btn primary" type="submit">Generate invite</button>
+  </form>
+  {% if not invites %}<p class="empty">No invites yet.</p>{% endif %}
+  <ul class="list">
+    {% for i in invites %}
+    <li class="{{ 'archived' if i.used_at }}">
+      <div class="grow">
+        <code class="invite-code">{{ i.code }}</code>{% if i.note %} <span class="tag">{{ i.note }}</span>{% endif %}
+        <div class="muted small-text">
+          created {{ i.created_at.strftime("%d %b %Y %H:%M") }} ·
+          {% if i.used_at %}<span class="status status-used">used</span> by {{ i.used_by_email }} on {{ i.used_at.strftime("%d %b %Y %H:%M") }}
+          {% else %}<span class="status status-unused">unused</span>{% endif %}
+        </div>
+      </div>
+      {% if not i.used_at %}
+      <button class="btn small" data-copy="{{ i.url }}">Copy link</button>
+      <button class="btn small ghost" data-revoke="{{ i.id }}">Revoke</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='admin.js') }}"></script>{% endblock %}
