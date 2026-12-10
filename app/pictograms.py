@@ -139,6 +139,41 @@ ICONS: dict[str, tuple[str, str]] = {
         '<path d="M8.3 14.3c1.2-.9 2.5-.9 3.7 0s2.5.9 3.7 0a3.7 3.7 0 0 1-7.4 0z"/>',
         "#00acc1",
     ),
+    "money": (
+        '<path fill-rule="evenodd" d="M2.5 5.5h19A1.5 1.5 0 0 1 23 7v10a1.5 1.5 0 0 1-1.5 1.5h-19'
+        'A1.5 1.5 0 0 1 1 17V7a1.5 1.5 0 0 1 1.5-1.5zM12 8.3a3.7 3.7 0 1 0 0 7.4a3.7 3.7 0 1 0 0-7.4z'
+        'M5 10.8a1.2 1.2 0 1 0 0 2.4a1.2 1.2 0 1 0 0-2.4zM19 10.8a1.2 1.2 0 1 0 0 2.4a1.2 1.2 0 1 0 0-2.4z"/>'
+        '<circle cx="12" cy="12" r="1.7"/>',
+        "#388e3c",
+    ),
+    "atm": (
+        '<path fill-rule="evenodd" d="M4.5 1.5h15A1.5 1.5 0 0 1 21 3v10.5a1.5 1.5 0 0 1-1.5 1.5h-15'
+        'A1.5 1.5 0 0 1 3 13.5V3a1.5 1.5 0 0 1 1.5-1.5zM5.5 4h13v5h-13zM7.2 10.6h1.8v1.3H7.2zM11.1 10.6h1.8v1.3h-1.8z'
+        'M15 10.6h1.8v1.3H15zM7.2 12.6h1.8v1.1H7.2zM11.1 12.6h1.8v1.1h-1.8zM15 12.6h1.8v1.1H15z"/>'
+        '<path fill-rule="evenodd" d="M7.8 16.3h8.4a.8.8 0 0 1 .8.8v4.6a.8.8 0 0 1-.8.8H7.8a.8.8 0 0 1-.8-.8v-4.6'
+        'a.8.8 0 0 1 .8-.8zM8.6 18.9h3v1.8h-3z"/>',
+        "#546e7a",
+    ),
+    "house": (
+        '<path fill-rule="evenodd" d="M12 2.5 22.5 11.5H19.5V21.5H4.5V11.5H1.5zM10 14.5h4v7h-4z"/>'
+        '<rect x="15.8" y="3.5" width="2.6" height="5"/>',
+        "#d84315",
+    ),
+    "tea": (
+        '<path d="M3.5 8.5h12.5v5.5a5 5 0 0 1-5 5H8.5a5 5 0 0 1-5-5z"/>'
+        f'<path {_STROKE} d="M16 10h1.3a2.7 2.7 0 0 1 0 5.4H15.5"/>'
+        '<rect x="1.5" y="20" width="17" height="2" rx="1"/>'
+        '<path fill="none" stroke="currentColor" stroke-width="1.2" d="M9.5 8.5V5"/>'
+        '<rect x="8" y="1.5" width="3" height="3.5" rx=".5"/>',
+        "#9e9d24",
+    ),
+    "champagne": (
+        '<path fill-rule="evenodd" d="M8.5 1.5h7l-.6 8.7a2.9 2.9 0 0 1-5.8 0zM9.7 2.8h4.6l-.12 1.9H9.82z"/>'
+        '<rect x="11.3" y="12.5" width="1.4" height="7.5"/>'
+        '<path d="M7.8 22.5c0-1.6 1.9-2.6 4.2-2.6s4.2 1 4.2 2.6z"/>'
+        '<circle cx="18.3" cy="4" r="1.1"/><circle cx="19.8" cy="7.6" r=".85"/><circle cx="17.6" cy="10" r=".65"/>',
+        "#f9a825",
+    ),
 }
 
 # Human-readable names where the key is terse.
@@ -148,6 +183,9 @@ LABELS: dict[str, str] = {
     "coffee": "coffee bean",
     "workbook": "workbook with pen",
     "washer": "washing machine",
+    "atm": "ATM",
+    "tea": "cup of tea",
+    "champagne": "champagne glass",
 }
 
 DEFAULT_KEY = "circle:blue"

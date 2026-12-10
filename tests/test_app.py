@@ -40,7 +40,8 @@ def test_pages_render(alice):
     assert "--glow:#ff0000" in page
 
 
-NEW_ICONS = {"cap", "can", "coffee", "car", "plane", "friends", "workbook", "cleaning", "washer"}
+NEW_ICONS = {"cap", "can", "coffee", "car", "plane", "friends", "workbook", "cleaning", "washer",
+             "money", "atm", "house", "tea", "champagne"}
 
 
 def test_pictogram_catalogue(alice):
