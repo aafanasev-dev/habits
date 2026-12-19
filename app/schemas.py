@@ -1,6 +1,6 @@
 import re
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -17,28 +17,32 @@ def _check_color(v: str | None) -> str | None:
     return v.lower()
 
 
-class LevelIn(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
+class LevelSpec(BaseModel):
+    """One level of a habit, as sent by the habit editor. Without id: a new level."""
+
+    id: int | None = None
+    alias: str | None = Field(default=None, max_length=100)
     glow_color: str | None = None
-    sort_order: int = 0
+    points: int | None = Field(default=None, ge=-1000, le=1000)
 
     _color = field_validator("glow_color")(_check_color)
 
-
-class LevelPatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
-    glow_color: str | None = None
-    sort_order: int | None = None
-
-    _color = field_validator("glow_color")(_check_color)
+    @field_validator("alias")
+    @classmethod
+    def _alias(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
 
 
 class LevelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
-    name: str
+    alias: str | None
     glow_color: str | None
-    sort_order: int
+    points: int | None
+
+
+LevelList = Annotated[list[LevelSpec], Field(min_length=1, max_length=10)]
 
 
 def _check_picto(v: str | None) -> str | None:
@@ -76,7 +80,7 @@ class HabitIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
     pictogram: str = pictograms.DEFAULT_KEY
-    level_id: int | None = None
+    levels: LevelList = Field(default_factory=lambda: [LevelSpec()])
     tags: list[str] = []
 
     _picto = field_validator("pictogram")(_check_picto)
@@ -87,7 +91,7 @@ class HabitPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
     pictogram: str | None = None
-    level_id: int | None = None
+    levels: LevelList | None = None
     archived: bool | None = None
     tags: list[str] | None = None
 
@@ -101,21 +105,27 @@ class HabitOut(BaseModel):
     name: str
     description: str
     pictogram: str
-    level_id: int | None
+    levels: list[LevelOut]
     archived: bool
     tags: list[str] = Field(validation_alias="tag_names")
 
 
 class EntryIn(BaseModel):
     habit_id: int
+    level_id: int | None = None  # default: the habit's first level
     date: date
     status: Literal["planned", "done"] | None = None
     note: str | None = None
 
 
+class EntryLevel(BaseModel):
+    level_id: int
+
+
 class EntryOut(BaseModel):
     id: int
     habit_id: int
+    level_id: int
     date: date
     status: str
     state: str  # planned | pending | done | missed

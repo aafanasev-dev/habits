@@ -28,8 +28,8 @@ TABLES = [
     models.User.__table__,
     models.AllowedEmail.__table__,
     models.Invite.__table__,
-    models.Level.__table__,
     models.Habit.__table__,
+    models.HabitLevel.__table__,
     models.Entry.__table__,
 ]
 

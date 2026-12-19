@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Stats · {{ label }}{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="stats-head">
+    <div class="seg" role="group" aria-label="Period">
+      <a class="seg-btn{{ ' active' if period == 'week' }}" href="/stats?period=week&date={{ start.isoformat() }}" {{ 'aria-current="true"'|safe if period == 'week' }}>Week</a>
+      <a class="seg-btn{{ ' active' if period == 'month' }}" href="/stats?period=month&date={{ start.isoformat() }}" {{ 'aria-current="true"'|safe if period == 'month' }}>Month</a>
+    </div>
+    <div class="month-nav stats-nav">
+      <a class="btn small ghost" href="/stats?period={{ period }}&date={{ prev_start.isoformat() }}" aria-label="Previous {{ period }}">&larr;</a>
+      <h1>{{ label }}</h1>
+      <a class="btn small ghost" href="/stats?period={{ period }}&date={{ next_start.isoformat() }}" aria-label="Next {{ period }}">&rarr;</a>
+      {% if not is_current %}<a class="btn small" href="/stats?period={{ period }}">This {{ period }}</a>{% endif %}
+    </div>
+  </div>
+  {% include "_tag_panel.html" %}
+
+  {% if any_points %}
+  <div class="stats-total">
+    <div>
+      <div class="muted small-text">Total points</div>
+      <div class="total-value" id="total-points">{{ total }}</div>
+    </div>
+    <div class="total-prev">
+      <div class="muted small-text">Previous {{ period }}</div>
+      <div><span id="prev-points">{{ prev_total }}</span> <span class="delta" id="points-delta"></span></div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if not rows %}
+  <p class="empty">Nothing reported in this {{ period }}.</p>
+  {% else %}
+  <p class="empty" id="all-filtered" hidden>No habits match the selected tags.</p>
+  <div class="table-wrap">
+    <table class="stats-table">
+      <thead>
+        <tr><th colspan="2">Habit</th><th class="num">Done</th><th class="num">Missed</th><th class="num">Waiting</th>{% if any_points %}<th class="num">Points</th>{% endif %}</tr>
+      </thead>
+      {% for r in rows %}
+      <tbody class="stats-habit" data-tags='{{ r.habit.tag_names|tojson }}' data-points="{{ r.points }}">
+        <tr>
+          <td class="picto-cell">{{ picto_for(r.habit, "done") }}</td>
+          <td><strong>{{ r.habit.name }}</strong>{% if r.habit.archived %} <span class="tag">archived</span>{% endif %}</td>
+          <td class="num">{{ r.done }}</td>
+          <td class="num">{{ r.missed or "" }}</td>
+          <td class="num">{{ r.waiting or "" }}</td>
+          {% if any_points %}<td class="num"><strong>{{ r.points if r.has_points else "—" }}</strong></td>{% endif %}
+        </tr>
+        {% if r.multi %}{% for lv in r.levels %}
+        <tr class="level-sub">
+          <td class="picto-cell">{{ picto_for(r.habit, "done", lv.level) }}</td>
+          <td>{{ lv.level.label() }}</td>
+          <td class="num">{{ lv.done or "" }}</td>
+          <td></td><td></td>
+          {% if any_points %}<td class="num">{{ lv.points if lv.level.points is not none else "" }}</td>{% endif %}
+        </tr>
+        {% endfor %}{% endif %}
+      </tbody>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+  <p class="muted small-text">Points count done entries, using each level's current points. "Waiting" means due but not approved yet.</p>
+</section>
+<script id="stats-prev" type="application/json">{{ prev_items|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('stats.js') }}"></script>
+<script src="{{ static_url('tagfilter.js') }}"></script>
+{% endblock %}

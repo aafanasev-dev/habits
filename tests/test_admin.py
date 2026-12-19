@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import AllowedEmail, Entry, Habit, Invite, Level, User
+from app.models import AllowedEmail, Entry, Habit, HabitLevel, Invite, User
 from tests.conftest import login
 
 TODAY = datetime.now(timezone.utc).date().isoformat()
@@ -124,8 +124,7 @@ def test_signed_in_user_opening_invite_keeps_it_unused(admin, alice):
 # ---------- Ban ----------
 
 def test_banned_user_is_read_only(admin, alice):
-    level = alice.post("/api/levels", json={"name": "l"}).json()
-    habit = alice.post("/api/habits", json={"name": "h"}).json()
+    habit = alice.post("/api/habits", json={"name": "h", "levels": [{}, {"alias": "big"}]}).json()
     entry = alice.post("/api/entries", json={"habit_id": habit["id"], "date": TODAY}).json()
     uid = next(r["user_id"] for r in admin.get("/api/admin/users").json() if r["email"] == "alice@example.com")
 
@@ -136,26 +135,25 @@ def test_banned_user_is_read_only(admin, alice):
     assert "banned" in page and 'class="readonly"' in page
     # Every write is refused.
     writes = [
-        ("POST", "/api/levels", {"name": "x"}), ("PATCH", f"/api/levels/{level['id']}", {"name": "x"}),
-        ("DELETE", f"/api/levels/{level['id']}", None),
         ("POST", "/api/habits", {"name": "x"}), ("PATCH", f"/api/habits/{habit['id']}", {"name": "x"}),
         ("DELETE", f"/api/habits/{habit['id']}", None),
         ("POST", "/api/entries", {"habit_id": habit["id"], "date": TODAY}),
         ("POST", f"/api/entries/{entry['id']}/approve", None), ("POST", f"/api/entries/{entry['id']}/miss", None),
         ("POST", f"/api/entries/{entry['id']}/reset", None), ("DELETE", f"/api/entries/{entry['id']}", None),
+        ("PATCH", f"/api/habits/{habit['id']}", {"levels": [{"alias": "x"}]}),
+        ("PATCH", f"/api/entries/{entry['id']}", {"level_id": habit["levels"][1]["id"]}),
     ]
     for method, url, body in writes:
         assert alice.request(method, url, json=body).status_code == 403, (method, url)
 
     assert admin.post(f"/api/admin/users/{uid}/unban").json()["banned"] is False
-    assert alice.post("/api/levels", json={"name": "x"}).status_code == 201
+    assert alice.post("/api/habits", json={"name": "x"}).status_code == 201
 
 
 # ---------- Remove ----------
 
 def test_remove_deletes_all_user_data(admin, alice, bob):
-    level = alice.post("/api/levels", json={"name": "l"}).json()
-    habit = alice.post("/api/habits", json={"name": "h", "level_id": level["id"]}).json()
+    habit = alice.post("/api/habits", json={"name": "h", "levels": [{"alias": "a"}, {"alias": "b"}]}).json()
     alice.post("/api/entries", json={"habit_id": habit["id"], "date": TODAY})
     bob_habit = bob.post("/api/habits", json={"name": "b"}).json()
     bob.post("/api/entries", json={"habit_id": bob_habit["id"], "date": TODAY})
@@ -163,7 +161,8 @@ def test_remove_deletes_all_user_data(admin, alice, bob):
 
     assert admin.delete(f"/api/admin/users/{uid}").status_code == 204
     assert count(User, id=uid) == 0
-    assert count(Level, user_id=uid) == count(Habit, user_id=uid) == count(Entry, user_id=uid) == 0
+    assert count(Habit, user_id=uid) == count(Entry, user_id=uid) == 0
+    assert count(HabitLevel) == 1  # only Bob's habit's level is left
     assert count(AllowedEmail, email="alice@example.com") == 0
     # Bob's data is untouched.
     assert count(Habit) == 1 and count(Entry) == 1

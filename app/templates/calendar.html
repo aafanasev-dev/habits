@@ -1,17 +1,33 @@
 {% extends "base.html" %}
 {% block title %}{{ month.strftime("%B %Y") }} · Habits{% endblock %}
 {% block content %}
+{# "alias · +5" for the hover popup; empty for a plain single-level habit without points. #}
+{% macro level_info(e) -%}
+{%- set multi = e.habit.levels|length > 1 -%}
+{%- set parts = [] -%}
+{%- if multi or e.level.alias %}{% set _ = parts.append(e.level.label()) %}{% endif -%}
+{%- if e.level.points is not none %}{% set _ = parts.append(points_label(e.level.points) ~ " pts") %}{% endif -%}
+{{ parts|join(" · ") }}
+{%- endmacro %}
 {% if pending %}
 <section class="card pending-strip" id="pending-strip">
   <h2>Needs approval <span class="count" id="pending-count">{{ pending|length }}</span></h2>
   <ul>
     {% for e in pending %}
     <li data-entry="{{ e.id }}" data-tags='{{ e.habit.tag_names|tojson }}'>
-      <span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-state="pending">{{ picto_for(e.habit, "pending") }}</span>
+      <span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-level="{{ level_info(e) }}" data-state="pending">{{ picto_for(e.habit, "pending", e.level) }}</span>
       <span class="pending-name">{{ e.habit.name }}</span>
       <span class="muted">{{ e.date.strftime("%a %d %b") }}</span>
       <span class="actions">
+        {% if e.habit.levels|length > 1 %}
+        <span class="muted small-text">Done:</span>
+        {% for lvl in e.habit.levels %}
+        <button class="btn small level-btn{{ ' primary' if lvl.id == e.level_id }}" data-action="approve" data-id="{{ e.id }}" data-level="{{ lvl.id }}"
+          title="{{ lvl.label() }}{{ ' (planned)' if lvl.id == e.level_id }}">{% if lvl.glow_color %}<span class="glow-dot" style="--glow:{{ lvl.glow_color }}"></span>{% endif %}{{ lvl.alias or 'L' ~ loop.index }}{% if lvl.points is not none %} <small>{{ points_label(lvl.points) }}</small>{% endif %}</button>
+        {% endfor %}
+        {% else %}
         <button class="btn small primary" data-action="approve" data-id="{{ e.id }}">Done</button>
+        {% endif %}
         <button class="btn small" data-action="miss" data-id="{{ e.id }}">Missed</button>
       </span>
     </li>
@@ -44,7 +60,7 @@
       data-date="{{ d.isoformat() }}" aria-label="{{ d.strftime('%A %d %B') }}">
       <span class="daynum">{{ d.day }}</span>
       <span class="day-pictos">
-        {% for e in by_day.get(d, []) %}{% set st = e.display_state(today) %}<span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-state="{{ st }}" data-tags='{{ e.habit.tag_names|tojson }}'>{{ picto_for(e.habit, st) }}</span>{% endfor %}
+        {% for e in by_day.get(d, []) %}{% set st = e.display_state(today) %}<span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-level="{{ level_info(e) }}" data-state="{{ st }}" data-tags='{{ e.habit.tag_names|tojson }}'>{{ picto_for(e.habit, st, e.level) }}</span>{% endfor %}
       </span>
     </button>
     {% endfor %}{% endfor %}
@@ -71,6 +87,6 @@
 <script id="calendar-data" type="application/json">{{ js_data|tojson }}</script>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', path='calendar.js') }}"></script>
-<script src="{{ url_for('static', path='tagfilter.js') }}"></script>
+<script src="{{ static_url('calendar.js') }}"></script>
+<script src="{{ static_url('tagfilter.js') }}"></script>
 {% endblock %}

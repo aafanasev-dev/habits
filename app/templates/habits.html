@@ -16,13 +16,22 @@
     <input type="hidden" name="id">
     <label>Name <input name="name" required maxlength="200" placeholder="e.g. Morning run"></label>
     <label>Description <textarea name="description" rows="2" placeholder="Optional"></textarea></label>
-    <label>Level
-      <select name="level_id">
-        <option value="">No level</option>
-        {% for l in levels %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}
-      </select>
-      {% if not levels %}<small class="muted">Define levels on the <a href="/levels">Levels</a> page to give habits a glow color.</small>{% endif %}
-    </label>
+    <fieldset class="levels-field">
+      <legend>Levels</legend>
+      <p class="muted small-text levels-help">One level: a plain habit. Several levels share the pictogram but each has its own glow, name and points; you pick the level on the calendar.</p>
+      <div id="level-rows" class="level-rows"></div>
+      <button type="button" class="btn small" id="add-level">+ Add level</button>
+      <template id="level-row-tpl">
+        <div class="level-edit-row">
+          <span class="level-preview" aria-hidden="true"></span>
+          <input class="lv-alias" maxlength="100" placeholder="Level 1" aria-label="Level name (alias)">
+          <input class="lv-points" type="number" min="-1000" max="1000" step="1" placeholder="pts" aria-label="Points">
+          <input class="lv-color" type="color" value="#fdd835" aria-label="Glow color">
+          <label class="inline lv-noglow-label"><input class="lv-noglow" type="checkbox"> no glow</label>
+          <button type="button" class="btn small ghost lv-remove" aria-label="Remove level">&times;</button>
+        </div>
+      </template>
+    </fieldset>
     <div class="tags-field">
       <label for="tag-input">Tags</label>
       <div class="tag-editor" id="tag-editor">
@@ -80,16 +89,21 @@
   <ul class="list" id="habit-list">
     {% for h in habits %}
     <li class="{{ 'archived' if h.archived }}" data-tags='{{ h.tag_names|tojson }}'>
-      {{ picto_for(h, "pending" if h.level and h.level.glow_color else "done") }}
+      {{ picto_for(h, "done") }}
       <div class="grow">
-        <strong>{{ h.name }}</strong>{% if h.level %} <span class="tag">{{ h.level.name }}</span>{% endif %}{% for t in h.tag_names %} <span class="tag user-tag">#{{ t }}</span>{% endfor %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
+        <strong>{{ h.name }}</strong>{% for t in h.tag_names %} <span class="tag user-tag">#{{ t }}</span>{% endfor %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
+        {% if h.levels|length > 1 or h.levels[0].alias or h.levels[0].points is not none %}
+        <div class="level-chips">
+          {% for lvl in h.levels %}<span class="level-chip">{% if lvl.glow_color %}<span class="glow-dot" style="--glow:{{ lvl.glow_color }}"></span>{% endif %}{{ lvl.label() }}{% if lvl.points is not none %} <b>{{ points_label(lvl.points) }}</b>{% endif %}</span>{% endfor %}
+        </div>
+        {% endif %}
         {% if h.description %}<div class="muted">{{ h.description }}</div>{% endif %}
         <div class="muted since">Last done: {{ since.get(h.id, "Never") }}</div>
       </div>
       {% if h.archived %}
       <button class="btn small" data-restore="{{ h.id }}">Restore</button>
       {% else %}
-      <button class="btn small" data-edit='{{ {"id": h.id, "name": h.name, "description": h.description, "pictogram": h.pictogram, "level_id": h.level_id, "tags": h.tag_names}|tojson }}'>Edit</button>
+      <button class="btn small" data-edit='{{ {"id": h.id, "name": h.name, "description": h.description, "pictogram": h.pictogram, "levels": levels_json(h), "tags": h.tag_names}|tojson }}'>Edit</button>
       <button class="btn small ghost" data-archive="{{ h.id }}">Archive</button>
       {% endif %}
     </li>
@@ -98,6 +112,6 @@
 </section>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', path='habits.js') }}"></script>
-<script src="{{ url_for('static', path='tagfilter.js') }}"></script>
+<script src="{{ static_url('habits.js') }}"></script>
+<script src="{{ static_url('tagfilter.js') }}"></script>
 {% endblock %}

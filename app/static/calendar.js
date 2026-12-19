@@ -32,16 +32,33 @@
     if (!entries.length) entriesEl.appendChild(el("p", { class: "muted", text: "Nothing on this day yet." }));
     const usedHabits = new Set();
     entries.forEach(e => {
+      const multi = e.levels.length > 1;
+      const info = [STATE_LABEL[e.state], e.level_label, e.points && `${e.points} pts`].filter(Boolean).join(" · ");
       const row = el("div", { class: "entry-row" }, [
         el("span", { html: e.svg }),
         el("span", { class: "grow" }, [
           el("strong", { text: e.name }),
           ...(e.description ? [el("div", { class: "entry-desc", text: e.description })] : []),
-          el("small", { class: "muted", text: STATE_LABEL[e.state] }),
+          el("small", { class: "muted", text: info }),
         ]),
       ]);
       const actions = el("span", { class: "actions" });
+      let select = null;
+      if (multi) {
+        // Change the level: saved straight away; "Done" then approves with it.
+        select = levelSelect(e.levels, e.level_id);
+        select.setAttribute("aria-label", `Level of ${e.name}`);
+        select.addEventListener("change", async () => {
+          await api("PATCH", `/api/entries/${e.id}`, { level_id: Number(select.value) });
+          location.reload();
+        });
+        actions.appendChild(select);
+      }
       if (e.state === "pending" || e.state === "missed") actions.appendChild(actionBtn("Done", "approve", e.id, "primary"));
+      if (select) {
+        const done = actions.querySelector('[data-action="approve"]');
+        if (done) done.dataset.level = e.level_id;
+      }
       if (e.state === "pending" || e.state === "done") actions.appendChild(actionBtn("Missed", "miss", e.id));
       if (e.state === "done" || e.state === "missed") actions.appendChild(actionBtn("Undo", "reset", e.id, "ghost"));
       actions.appendChild(actionBtn("Remove", "delete", e.id, "ghost"));
@@ -62,13 +79,26 @@
       addEl.appendChild(el("p", { class: "muted", text: "All habits are already on this day." }));
     }
     available.forEach(h => {
-      const row = el("div", { class: "entry-row" }, [el("span", { html: h.svg }), el("span", { class: "grow", text: h.name })]);
+      const icon = el("span", { html: h.svg });
+      const row = el("div", { class: "entry-row" }, [icon, el("span", { class: "grow", text: h.name })]);
       const actions = el("span", { class: "actions" });
+      let select = null;
+      if (h.levels.length > 1) {
+        select = levelSelect(h.levels, h.levels[0].id);
+        select.setAttribute("aria-label", `Level of ${h.name}`);
+        // Preview the chosen level's glow.
+        select.addEventListener("change", () => {
+          const lvl = h.levels.find(l => String(l.id) === select.value);
+          icon.innerHTML = lvl ? lvl.svg : h.svg;
+        });
+        actions.appendChild(select);
+      }
+      const level = () => (select ? Number(select.value) : null);
       if (isFuture) {
-        actions.appendChild(addBtn("Plan", h.id, iso, "planned", "primary"));
+        actions.appendChild(addBtn("Plan", h.id, iso, "planned", "primary", level));
       } else {
-        actions.appendChild(addBtn("Done", h.id, iso, "done", "primary"));
-        actions.appendChild(addBtn("Plan", h.id, iso, "planned"));
+        actions.appendChild(addBtn("Done", h.id, iso, "done", "primary", level));
+        actions.appendChild(addBtn("Plan", h.id, iso, "planned", "", level));
       }
       row.appendChild(actions);
       addEl.appendChild(row);
@@ -80,10 +110,22 @@
     dialog.showModal();
   }
 
-  function addBtn(label, habitId, iso, status, cls) {
+  function levelSelect(levels, selectedId) {
+    const sel = el("select", { class: "level-select" });
+    levels.forEach((l, i) => {
+      const pts = l.points === null || l.points === undefined ? "" : ` (${l.points > 0 ? "+" : ""}${l.points})`;
+      const o = el("option", { value: l.id, text: (l.alias || `Level ${i + 1}`) + pts });
+      if (l.id === selectedId) o.selected = true;
+      sel.appendChild(o);
+    });
+    return sel;
+  }
+
+  function addBtn(label, habitId, iso, status, cls, level) {
     const b = el("button", { class: "btn small " + (cls || ""), text: label });
     b.addEventListener("click", async () => {
-      await api("POST", "/api/entries", { habit_id: habitId, date: iso, status });
+      const levelId = level ? level() : null;
+      await api("POST", "/api/entries", { habit_id: habitId, date: iso, status, ...(levelId ? { level_id: levelId } : {}) });
       location.reload();
     });
     return b;
@@ -103,6 +145,7 @@
     if (lastPointer === "touch") return;  // a tap opens the day dialog instead
     popup.replaceChildren(
       el("strong", { text: tip.dataset.name }),
+      ...(tip.dataset.level ? [el("div", { class: "popup-level", text: tip.dataset.level })] : []),
       ...(tip.dataset.desc ? [el("div", { class: "popup-desc", text: tip.dataset.desc })] : []),
       el("div", { class: "popup-state", text: STATE_LABEL[tip.dataset.state] || "" }),
     );

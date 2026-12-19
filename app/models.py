@@ -64,17 +64,6 @@ class Invite(Base):
     used_by_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
 
 
-class Level(Base):
-    __tablename__ = "levels"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
-    # Hex color "#RRGGBB"; NULL means "no glow".
-    glow_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0)
-
-
 class Tag(Base):
     __tablename__ = "tags"
     __table_args__ = (UniqueConstraint("user_id", "name", name="uq_tag_user_name"),)
@@ -100,18 +89,39 @@ class Habit(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
     pictogram: Mapped[str] = mapped_column(String(50), nullable=False)
-    level_id: Mapped[int | None] = mapped_column(
-        ForeignKey("levels.id", ondelete="SET NULL"), nullable=True
-    )
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-    level: Mapped[Level | None] = relationship(lazy="joined")
+    levels: Mapped[list["HabitLevel"]] = relationship(
+        lazy="selectin",
+        order_by="HabitLevel.position",
+        cascade="all, delete-orphan",
+        back_populates="habit",
+    )
     tags: Mapped[list[Tag]] = relationship(secondary=habit_tags, lazy="selectin", order_by=Tag.name)
 
     @property
     def tag_names(self) -> list[str]:
         return sorted((t.name for t in self.tags), key=str.casefold)
+
+
+class HabitLevel(Base):
+    """One level of a habit. A habit has 1+ levels; with one level it behaves like a plain habit."""
+
+    __tablename__ = "habit_levels"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    alias: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Hex color "#RRGGBB"; NULL means "no glow".
+    glow_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    points: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    habit: Mapped["Habit"] = relationship(back_populates="levels")
+
+    def label(self) -> str:
+        return self.alias or f"Level {self.position + 1}"
 
 
 class Entry(Base):
@@ -126,12 +136,14 @@ class Entry(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id", ondelete="CASCADE"), index=True)
+    level_id: Mapped[int] = mapped_column(ForeignKey("habit_levels.id"), index=True, nullable=False)
     date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="planned")
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     habit: Mapped[Habit] = relationship(lazy="joined")
+    level: Mapped[HabitLevel] = relationship(lazy="joined")
 
     def display_state(self, today: date) -> str:
         """planned (future), pending (due, not approved), done, missed."""

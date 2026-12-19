@@ -58,19 +58,19 @@ def test_copy_sqlite_into_postgres(tmp_path):
         ])
         c.execute(models.AllowedEmail.__table__.insert(), [{"id": 1, "email": "a@x.com", "source": "admin", "added_at": now}])
         c.execute(models.Invite.__table__.insert(), [{"id": 2, "code": "c1", "created_by": 3, "created_at": now, "used_at": now, "used_by_email": "b@x.com"}])
-        c.execute(models.Level.__table__.insert(), [{"id": 4, "user_id": 3, "name": "L", "glow_color": "#ff0000", "sort_order": 0}])
-        c.execute(models.Habit.__table__.insert(), [{"id": 5, "user_id": 3, "name": "Run", "description": "d", "pictogram": "icon:heart", "level_id": 4, "archived": True, "created_at": now}])
-        c.execute(models.Entry.__table__.insert(), [{"id": 9, "user_id": 3, "habit_id": 5, "date": date(2026, 11, 2), "status": "done", "approved_at": now}])
+        c.execute(models.Habit.__table__.insert(), [{"id": 5, "user_id": 3, "name": "Run", "description": "d", "pictogram": "icon:heart", "archived": True, "created_at": now}])
+        c.execute(models.HabitLevel.__table__.insert(), [{"id": 4, "habit_id": 5, "position": 0, "alias": "L", "glow_color": "#ff0000", "points": 3}])
+        c.execute(models.Entry.__table__.insert(), [{"id": 9, "user_id": 3, "habit_id": 5, "level_id": 4, "date": date(2026, 11, 2), "status": "done", "approved_at": now}])
 
     counts = script.copy_tables(src, engine)
-    assert counts == {"users": 2, "allowed_emails": 1, "invites": 1, "levels": 1, "habits": 1, "entries": 1}
+    assert counts == {"users": 2, "allowed_emails": 1, "invites": 1, "habits": 1, "habit_levels": 1, "entries": 1}
 
     with SessionLocal() as db:
         bob = db.get(models.User, 7)
         assert bob.banned is True
         assert bob.created_at == now.replace(tzinfo=timezone.utc)
         habit = db.get(models.Habit, 5)
-        assert habit.archived is True and habit.level_id == 4
+        assert habit.archived is True and [lv.alias for lv in habit.levels] == ["L"]
         assert db.get(models.Entry, 9).date == date(2026, 11, 2)
         # Sequences moved past the copied ids.
         new = models.User(google_sub="g8", email="c@x.com", name="C")
@@ -94,6 +94,10 @@ def test_migrations_run_on_postgres():
     Base.metadata.drop_all(engine)
     with engine.begin() as c:
         c.execute(text("DROP TABLE IF EXISTS alembic_version"))
-    command.upgrade(Config(str(ROOT / "alembic.ini")), "head")
+    from alembic.script import ScriptDirectory
+
+    cfg = Config(str(ROOT / "alembic.ini"))
+    command.upgrade(cfg, "head")
     with engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        head = ScriptDirectory.from_config(cfg).get_current_head()
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == head

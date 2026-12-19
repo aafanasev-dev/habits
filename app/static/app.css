@@ -279,6 +279,56 @@ legend { font-weight: 600; padding: 0 4px; }
 }
 .tag-remove:hover { color: var(--danger); }
 
+/* ---------- Levels ---------- */
+.glow-dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle;
+  background: var(--glow); box-shadow: 0 0 4px var(--glow);
+}
+.level-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
+.level-chip {
+  font-size: .75rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px;
+  color: var(--muted); white-space: nowrap;
+}
+.level-chip b { color: var(--text); font-weight: 600; }
+.levels-field .levels-help { margin: 0 0 8px; }
+.level-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.level-edit-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.level-edit-row .lv-alias { flex: 1; min-width: 8em; }
+.level-edit-row .lv-points { width: 5.5em; }
+.level-edit-row .lv-color:disabled { opacity: .35; }
+.level-preview { display: inline-flex; width: 32px; justify-content: center; }
+.level-preview .picto { width: 24px; height: 24px; }
+.level-btn { gap: 4px; }
+.level-btn small { opacity: .8; }
+.level-select { padding: 3px 6px; font-size: .9em; }
+.popup-level { font-size: .85rem; color: var(--accent); }
+
+/* ---------- Stats ---------- */
+.stats-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.stats-nav { margin: 0; }
+.stats-nav h1 { min-width: 10em; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg-btn { padding: 5px 14px; text-decoration: none; color: var(--muted); }
+.seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+.seg-btn.active { background: var(--accent); color: var(--accent-text); }
+.stats-total {
+  display: flex; gap: 32px; align-items: flex-end; flex-wrap: wrap;
+  background: var(--surface-2); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px;
+}
+.total-value { font-size: 2.2rem; font-weight: 700; line-height: 1.1; }
+.total-prev { font-size: 1.05rem; }
+.delta { font-size: .9rem; color: var(--muted); margin-left: 4px; }
+.delta.up { color: var(--ok); }
+.delta.down { color: var(--danger); }
+.stats-table { width: 100%; border-collapse: collapse; }
+.stats-table th { text-align: left; font-size: .8rem; color: var(--muted); font-weight: 600; padding: 6px 8px; }
+.stats-table td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
+.stats-table .num { text-align: right; width: 4.5em; font-variant-numeric: tabular-nums; }
+.stats-table .picto-cell { width: 36px; }
+.stats-table tr.level-sub td { border-top: 0; padding-top: 2px; padding-bottom: 2px; font-size: .9em; color: var(--muted); }
+.stats-table tr.level-sub td:nth-child(2) { padding-left: 20px; }
+.stats-table tr.level-sub .picto { width: 20px; height: 20px; }
+
 /* ---------- Dialog ---------- */
 dialog {
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
@@ -321,15 +371,16 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
   .tag-panel { gap: 4px; }
   .tag-chip { padding: 2px 9px; font-size: .8rem; }
   .month-nav h1 { min-width: 0; font-size: 1.15rem; }
+  .stats-table .num { width: 3em; padding-left: 4px; padding-right: 4px; }
+  .total-value { font-size: 1.8rem; }
 }
 
 /* ---------- Banned (read-only) ---------- */
 .banner { border-color: var(--danger); color: var(--danger); }
-.readonly #habit-form, .readonly #level-new,
+.readonly #habit-form,
 .readonly [data-edit], .readonly [data-archive], .readonly [data-restore],
-.readonly .level-row button, .readonly [data-action],
+.readonly [data-action], .readonly .level-select,
 .readonly .pending-strip .actions, .readonly #day-add, .readonly #add-title { display: none !important; }
-.readonly .level-row input { pointer-events: none; }
 .readonly #add-habit, .readonly #habit-editor { display: none !important; }
 
 /* ---------- Admin ---------- */

@@ -11,7 +11,7 @@
       if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <link rel="stylesheet" href="{{ static_url('app.css') }}">
   <script>
     // Tell the server the browser's timezone so "today" matches the user's calendar day.
     (function () {
@@ -37,7 +37,7 @@
     <nav>
       <a href="/" class="{{ 'active' if request.url.path == '/' }}">Calendar</a>
       <a href="/habits" class="{{ 'active' if request.url.path == '/habits' }}">Habits</a>
-      <a href="/levels" class="{{ 'active' if request.url.path == '/levels' }}">Levels</a>
+      <a href="/stats" class="{{ 'active' if request.url.path == '/stats' }}">Stats</a>
       {% if is_admin(user) %}<a href="/admin" class="{{ 'active' if request.url.path == '/admin' }}">Admin</a>{% endif %}
     </nav>
     {% endif %}
@@ -60,7 +60,7 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
-  <script src="{{ url_for('static', path='app.js') }}"></script>
+  <script src="{{ static_url('app.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

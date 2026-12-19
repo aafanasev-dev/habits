@@ -29,10 +29,9 @@ def test_pages_require_login():
 
 
 def test_pages_render(alice):
-    level = alice.post("/api/levels", json={"name": "heavy", "glow_color": "#FF0000"}).json()
-    h = make_habit(alice, level_id=level["id"])
+    h = make_habit(alice, levels=[{"alias": "heavy", "glow_color": "#FF0000"}])
     alice.post("/api/entries", json={"habit_id": h["id"], "date": YESTERDAY.isoformat(), "status": "planned"})
-    for path in ("/", "/habits", "/levels", f"/?month={TODAY:%Y-%m}", "/?month=garbage"):
+    for path in ("/", "/habits", "/stats", f"/?month={TODAY:%Y-%m}", "/?month=garbage"):
         r = alice.get(path)
         assert r.status_code == 200, path
     page = alice.get("/").text
@@ -115,16 +114,72 @@ def test_calendar_popup_data_is_escaped(alice):
     assert "<b>daily</b>" not in page  # also escaped inside the JSON blob
 
 
-def test_level_crud_and_no_glow(alice):
-    r = alice.post("/api/levels", json={"name": "light", "glow_color": None})
-    assert r.status_code == 201 and r.json()["glow_color"] is None
-    assert alice.post("/api/levels", json={"name": "bad", "glow_color": "red"}).status_code == 422
-    lid = r.json()["id"]
-    assert alice.patch(f"/api/levels/{lid}", json={"glow_color": "#00ff00"}).json()["glow_color"] == "#00ff00"
-    h = make_habit(alice, level_id=lid)
-    assert alice.delete(f"/api/levels/{lid}").status_code == 204
-    habits = alice.get("/api/habits").json()
-    assert habits[0]["id"] == h["id"] and habits[0]["level_id"] is None
+def test_habit_levels_crud(alice):
+    h = make_habit(alice)
+    assert len(h["levels"]) == 1 and h["levels"][0] == {"id": h["levels"][0]["id"], "alias": None, "glow_color": None, "points": None}
+    assert alice.post("/api/habits", json={"name": "bad", "levels": [{"glow_color": "red"}]}).status_code == 422
+    assert alice.post("/api/habits", json={"name": "bad", "levels": []}).status_code == 422
+    assert alice.post("/api/habits", json={"name": "bad", "levels": [{}] * 11}).status_code == 422
+    assert alice.post("/api/habits", json={"name": "bad", "levels": [{"points": 5000}]}).status_code == 422
+
+    first = h["levels"][0]["id"]
+    r = alice.patch(f"/api/habits/{h['id']}", json={"levels": [
+        {"id": first, "alias": "  jog  3 km ", "glow_color": "#00FF00", "points": 1},
+        {"alias": "run 10 km", "glow_color": None, "points": 5},
+    ]})
+    assert r.status_code == 200, r.text
+    levels = r.json()["levels"]
+    assert [(lv["alias"], lv["glow_color"], lv["points"]) for lv in levels] == [
+        ("jog 3 km", "#00ff00", 1), ("run 10 km", None, 5)]
+    assert levels[0]["id"] == first
+    # Reorder: the list order is the level order.
+    r = alice.patch(f"/api/habits/{h['id']}", json={"levels": [levels[1], levels[0]]})
+    assert [lv["alias"] for lv in r.json()["levels"]] == ["run 10 km", "jog 3 km"]
+    # Removing an unused level works; a patch without "levels" keeps them.
+    assert len(alice.patch(f"/api/habits/{h['id']}", json={"levels": [levels[0]]}).json()["levels"]) == 1
+    assert len(alice.patch(f"/api/habits/{h['id']}", json={"name": "Jog"}).json()["levels"]) == 1
+
+
+def test_used_level_cannot_be_removed(alice):
+    h = make_habit(alice, levels=[{"alias": "small"}, {"alias": "Huge"}])
+    small, huge = h["levels"]
+    alice.post("/api/entries", json={"habit_id": h["id"], "level_id": huge["id"], "date": YESTERDAY.isoformat()})
+    r = alice.patch(f"/api/habits/{h['id']}", json={"levels": [small]})
+    assert r.status_code == 400 and "Huge" in r.json()["detail"]
+    assert len(alice.get("/api/habits").json()[0]["levels"]) == 2  # nothing changed
+    # New habits can't grab existing level ids.
+    assert alice.post("/api/habits", json={"name": "x", "levels": [{"id": small["id"]}]}).status_code == 400
+
+
+def test_entry_levels(alice):
+    h = make_habit(alice, levels=[{"alias": "L1", "points": 1}, {"alias": "L2", "points": 3}, {"alias": "L3", "points": 10}])
+    l1, l2, l3 = (lv["id"] for lv in h["levels"])
+    other = make_habit(alice, name="Other")
+    # Default: the first level.
+    e = alice.post("/api/entries", json={"habit_id": h["id"], "date": YESTERDAY.isoformat(), "status": "planned"}).json()
+    assert e["level_id"] == l1
+    # Plan with a level, change it, then approve as another level.
+    e2 = alice.post("/api/entries", json={"habit_id": h["id"], "level_id": l2, "date": TOMORROW.isoformat()}).json()
+    assert e2["level_id"] == l2 and e2["state"] == "planned"
+    assert alice.patch(f"/api/entries/{e2['id']}", json={"level_id": l1}).json()["level_id"] == l1
+    r = alice.post(f"/api/entries/{e['id']}/approve", json={"level_id": l3})
+    assert r.status_code == 200 and r.json()["state"] == "done" and r.json()["level_id"] == l3
+    # Approving without a body keeps the level.
+    alice.post(f"/api/entries/{e['id']}/reset")
+    assert alice.post(f"/api/entries/{e['id']}/approve").json()["level_id"] == l3
+    # Levels of another habit are refused.
+    foreign = other["levels"][0]["id"]
+    assert alice.patch(f"/api/entries/{e['id']}", json={"level_id": foreign}).status_code == 400
+    assert alice.post(f"/api/entries/{e['id']}/approve", json={"level_id": foreign}).status_code == 400
+    assert alice.post("/api/entries", json={"habit_id": h["id"], "level_id": foreign, "date": TODAY.isoformat()}).status_code == 400
+
+
+def test_calendar_glow_comes_from_entry_level(alice):
+    h = make_habit(alice, levels=[{"alias": "lite", "glow_color": "#111111"}, {"alias": "huge", "glow_color": "#ee0000", "points": 7}])
+    alice.post("/api/entries", json={"habit_id": h["id"], "level_id": h["levels"][1]["id"], "date": YESTERDAY.isoformat(), "status": "done"})
+    page = alice.get(f"/?month={YESTERDAY:%Y-%m}").text
+    assert "--glow:#ee0000" in page
+    assert 'data-level="huge · +7 pts"' in page
 
 
 def test_habit_archive_hides_but_keeps_entries(alice):
@@ -167,19 +222,18 @@ def test_entry_states_and_date_rules(alice):
 
 
 def test_users_are_isolated(alice, bob):
-    level = alice.post("/api/levels", json={"name": "heavy"}).json()
     h = make_habit(alice)
     e = alice.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat()}).json()
 
     assert bob.get("/api/habits").json() == []
-    assert bob.get("/api/levels").json() == []
     assert bob.get("/api/entries", params={"from": TODAY, "to": TODAY}).json() == []
     assert bob.patch(f"/api/habits/{h['id']}", json={"name": "hacked"}).status_code == 404
-    assert bob.delete(f"/api/levels/{level['id']}").status_code == 404
     assert bob.post(f"/api/entries/{e['id']}/miss").status_code == 404
     assert bob.post("/api/entries", json={"habit_id": h["id"], "date": TODAY.isoformat()}).status_code == 404
-    # Bob cannot attach Alice's level to his habit.
-    assert bob.post("/api/habits", json={"name": "x", "level_id": level["id"]}).status_code == 404
+    # Bob cannot take over Alice's level in his own habit.
+    mine = make_habit(bob, name="mine")
+    r = bob.patch(f"/api/habits/{mine['id']}", json={"levels": [{"id": h["levels"][0]["id"]}]})
+    assert r.status_code == 404
 
 
 def test_timezone_cookie_changes_today(alice):
@@ -301,3 +355,72 @@ def test_habits_page_editor_hidden_behind_add_button(alice):
     assert "habits-form-card" not in page
     # The editor sits above the list.
     assert page.index('id="habit-editor"') < page.index('id="habit-list"')
+
+
+def test_static_urls_are_versioned(alice):
+    """Static links carry a content hash so browsers never mix new HTML with cached old JS."""
+    import hashlib
+    import re
+    from pathlib import Path
+
+    page = alice.get("/habits").text
+    for name in ("app.css", "app.js", "habits.js", "tagfilter.js"):
+        digest = hashlib.sha256((Path("app/static") / name).read_bytes()).hexdigest()[:10]
+        assert f"/static/{name}?v={digest}" in page, name
+    assert not re.search(r'/static/[\w.]+\.(js|css)"', page)  # no unversioned links left
+    assert alice.get(f"/static/habits.js?v=whatever").status_code == 200
+
+
+# ---------- Stats ----------
+
+def test_levels_page_redirects_and_nav_has_stats(alice):
+    r = alice.get("/levels", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/habits"
+    page = alice.get("/habits").text
+    assert 'href="/stats"' in page and 'href="/levels"' not in page
+
+
+def test_stats_week_and_month(alice):
+    from app.routers.pages import _period_bounds
+
+    week_start, _ = _period_bounds("week", TODAY)
+    month_start, _ = _period_bounds("month", TODAY)
+    h = make_habit(alice, name="Run", levels=[{"alias": "jog", "points": 2}, {"alias": "race", "points": 10}])
+    plain = make_habit(alice, name="Read")
+    jog, race = (lv["id"] for lv in h["levels"])
+
+    def add(habit_id, d, level=None, status="done"):
+        body = {"habit_id": habit_id, "date": d.isoformat(), "status": "planned" if d > TODAY else status}
+        if level:
+            body["level_id"] = level
+        return alice.post("/api/entries", json=body).json()
+
+    add(h["id"], week_start, jog)
+    if week_start + timedelta(days=1) <= TODAY:
+        add(h["id"], week_start + timedelta(days=1), race)
+        week_points = 12
+    else:  # today is Monday: one done entry this week
+        week_points = 2
+    missed = add(plain["id"], TODAY, status="planned")
+    alice.post(f"/api/entries/{missed['id']}/miss")
+    add(h["id"], TOMORROW, race)  # future: ignored by stats
+    # Previous week: one race.
+    add(h["id"], week_start - timedelta(days=3), race)
+
+    page = alice.get("/stats").text
+    assert 'id="total-points">' + str(week_points) + "<" in page
+    assert 'id="prev-points">10<' in page
+    assert ">jog<" in page and ">race<" in page  # per-level rows of the multi-level habit
+    assert "Read" in page  # the missed habit is listed too
+
+    r = alice.get("/stats", params={"period": "month", "date": TODAY.isoformat()})
+    assert r.status_code == 200
+    assert TODAY.strftime("%B %Y") in r.text
+    # Garbage parameters fall back to the current week.
+    assert alice.get("/stats", params={"period": "year", "date": "nope"}).status_code == 200
+
+
+def test_stats_empty(alice):
+    page = alice.get("/stats").text
+    assert "Nothing reported" in page
+    assert "Total points" not in page  # no habit has points

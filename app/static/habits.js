@@ -56,6 +56,7 @@
     originalOption.disabled = !isIcon(state.form);
     originalOption.title = isIcon(state.form) ? "Original color" : "Shapes have no original color";
     options.forEach(o => o.setAttribute("aria-selected", String((o.dataset.color || null) === state.color)));
+    if (typeof refreshLevelPreviews === "function") refreshLevelPreviews();
   }
 
   function setKey(key) {
@@ -110,6 +111,82 @@
   document.addEventListener("click", (ev) => {
     if (!colorPanel.hidden && !ev.target.closest(".color-select")) closePanel(false);
   });
+
+  // ---- Levels editor: 1..10 rows of alias / points / glow ----
+  const levelRows = document.getElementById("level-rows");
+  const levelTpl = document.getElementById("level-row-tpl");
+  const addLevelBtn = document.getElementById("add-level");
+  const MAX_LEVELS = 10;
+
+  function previewSvg(glow) {
+    const selected = items.find(b => b.dataset.form === state.form);
+    if (!selected) return "";
+    const svg = selected.querySelector("svg").cloneNode(true);
+    svg.classList.add("picto");
+    if (glow) { svg.classList.add("glow"); svg.style.setProperty("--glow", glow); }
+    return svg.outerHTML;
+  }
+
+  function rowGlow(row) {
+    return row.querySelector(".lv-noglow").checked ? null : row.querySelector(".lv-color").value;
+  }
+
+  function refreshLevelPreviews() {
+    const rows = Array.from(levelRows.children);
+    rows.forEach((row, i) => {
+      row.querySelector(".level-preview").innerHTML = previewSvg(rowGlow(row));
+      row.querySelector(".lv-alias").placeholder = `Level ${i + 1}`;
+      row.querySelector(".lv-color").disabled = row.querySelector(".lv-noglow").checked;
+      row.querySelector(".lv-remove").disabled = rows.length === 1;
+    });
+    addLevelBtn.disabled = rows.length >= MAX_LEVELS;
+  }
+
+  function addLevelRow(lvl) {
+    const row = levelTpl.content.firstElementChild.cloneNode(true);
+    lvl = lvl || {};
+    if (lvl.id) row.dataset.id = lvl.id;
+    row.querySelector(".lv-alias").value = lvl.alias || "";
+    row.querySelector(".lv-points").value = lvl.points ?? "";
+    row.querySelector(".lv-color").value = lvl.glow_color || "#fdd835";
+    // New levels start without glow; existing ones keep theirs.
+    row.querySelector(".lv-noglow").checked = lvl.id ? !lvl.glow_color : !lvl.glow_color && lvl.glow !== true;
+    levelRows.appendChild(row);
+    return row;
+  }
+
+  function setLevels(levels) {
+    levelRows.replaceChildren();
+    (levels && levels.length ? levels : [{}]).forEach(addLevelRow);
+    refreshLevelPreviews();
+  }
+
+  function levelsPayload() {
+    return Array.from(levelRows.children).map(row => {
+      const pts = row.querySelector(".lv-points").value.trim();
+      return {
+        ...(row.dataset.id ? { id: Number(row.dataset.id) } : {}),
+        alias: row.querySelector(".lv-alias").value.trim() || null,
+        points: pts === "" ? null : Number(pts),
+        glow_color: rowGlow(row),
+      };
+    });
+  }
+
+  addLevelBtn.addEventListener("click", () => {
+    if (levelRows.children.length >= MAX_LEVELS) return;
+    const row = addLevelRow({ glow: true });
+    refreshLevelPreviews();
+    row.querySelector(".lv-alias").focus();
+  });
+  levelRows.addEventListener("click", (ev) => {
+    const rm = ev.target.closest(".lv-remove");
+    if (!rm || levelRows.children.length <= 1) return;
+    rm.closest(".level-edit-row").remove();
+    refreshLevelPreviews();
+  });
+  levelRows.addEventListener("input", refreshLevelPreviews);
+  levelRows.addEventListener("change", refreshLevelPreviews);
 
   // ---- Tags editor ----
   const tagInput = document.getElementById("tag-input");
@@ -173,7 +250,7 @@
       name: f.name.value.trim(),
       description: f.description.value.trim(),
       pictogram: f.pictogram.value,
-      level_id: f.level_id.value ? Number(f.level_id.value) : null,
+      levels: levelsPayload(),
       tags,
     };
     if (f.id.value) await api("PATCH", `/api/habits/${f.id.value}`, body);
@@ -194,6 +271,7 @@
     form.elements.id.value = "";
     setKey(DEFAULT_PICTO);
     setTags([]);
+    setLevels([]);
     tagInput.value = "";
   }
 
@@ -228,7 +306,7 @@
     f.id.value = h.id;
     f.name.value = h.name;
     f.description.value = h.description || "";
-    f.level_id.value = h.level_id || "";
+    setLevels(h.levels);
     setKey(h.pictogram);
     setTags(h.tags);
     mode = "edit";
@@ -274,6 +352,7 @@
     }
   });
 
+  setLevels([]);
   setKey(pictoInput.value);
   // First visit: no habits yet, so show the editor straight away.
   if (!document.querySelector("#habit-list > li") && !document.body.classList.contains("readonly")) openNew();

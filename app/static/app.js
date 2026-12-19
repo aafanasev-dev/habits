@@ -47,7 +47,8 @@ document.addEventListener("click", async (ev) => {
     if (!confirmClick(btn)) return;
     await api("DELETE", `/api/entries/${id}`);
   } else {
-    await api("POST", `/api/entries/${id}/${action}`);
+    const body = btn.dataset.level ? { level_id: Number(btn.dataset.level) } : undefined;
+    await api("POST", `/api/entries/${id}/${action}`, body);
   }
   location.reload();
 });

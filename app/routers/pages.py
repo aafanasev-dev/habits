@@ -1,10 +1,13 @@
 import calendar
+import hashlib
 from datetime import date, timedelta
+from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -12,21 +15,57 @@ from app import access, pictograms
 from app.config import get_settings
 from app.db import get_db
 from app.deps import page_user, user_today
-from app.models import Entry, Habit, Level, Tag, User
+from app.models import Entry, Habit, HabitLevel, Tag, User
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
 
 
-def picto_for(habit: Habit, state: str = "done", title: str | None = None):
-    """Render a habit's pictogram for a display state, with its level glow when relevant."""
+def picto_for(habit: Habit, state: str = "done", level: HabitLevel | None = None, title: str | None = None):
+    """Render a habit's pictogram for a display state, glowing in the level's color when relevant.
+    Without a level, the habit's first level is used."""
+    level = level or (habit.levels[0] if habit.levels else None)
     glow = None
-    if habit.level and habit.level.glow_color and state in ("pending", "done"):
-        glow = habit.level.glow_color
+    if level and level.glow_color and state in ("pending", "done"):
+        glow = level.glow_color
     return pictograms.render(habit.pictogram, css_class=state, glow=glow, title=title)
 
 
+def levels_json(habit: Habit) -> list[dict]:
+    return [
+        {"id": lvl.id, "alias": lvl.alias, "label": lvl.label(), "glow_color": lvl.glow_color, "points": lvl.points}
+        for lvl in habit.levels
+    ]
+
+
+def points_label(points: int | None) -> str:
+    if points is None:
+        return ""
+    return f"+{points}" if points > 0 else str(points)
+
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+@lru_cache(maxsize=None)
+def _static_version(path: str) -> str:
+    """Short content hash: the URL changes on every deploy that changes the file."""
+    try:
+        return hashlib.sha256((STATIC_DIR / path).read_bytes()).hexdigest()[:10]
+    except OSError:
+        return "0"
+
+
+@pass_context
+def static_url(context, path: str) -> str:
+    """URL of a static file with ?v=<hash>, so browsers never run a cached old copy after a deploy."""
+    return f"{context['request'].url_for('static', path=path)}?v={_static_version(path)}"
+
+
+templates.env.globals["static_url"] = static_url
 templates.env.globals["picto_for"] = picto_for
+templates.env.globals["levels_json"] = levels_json
+templates.env.globals["points_label"] = points_label
 templates.env.globals["render_picto"] = pictograms.render
 templates.env.globals["is_admin"] = lambda user: bool(user) and get_settings().is_admin(user.email)
 
@@ -128,7 +167,16 @@ def calendar_page(
     js_data = {
         "today": today.isoformat(),
         "habits": [
-            {"id": h.id, "name": h.name, "tags": h.tag_names, "svg": str(picto_for(h, "done"))}
+            {
+                "id": h.id,
+                "name": h.name,
+                "tags": h.tag_names,
+                "svg": str(picto_for(h, "done")),
+                "levels": [
+                    {**lv, "svg": str(picto_for(h, "done", lvl))}
+                    for lv, lvl in zip(levels_json(h), h.levels)
+                ],
+            }
             for h in habits
         ],
         "days": {
@@ -140,7 +188,11 @@ def calendar_page(
                     "description": e.habit.description,
                     "tags": e.habit.tag_names,
                     "state": e.display_state(today),
-                    "svg": str(picto_for(e.habit, e.display_state(today))),
+                    "level_id": e.level_id,
+                    "level_label": e.level.label() if len(e.habit.levels) > 1 or e.level.alias else "",
+                    "points": points_label(e.level.points),
+                    "levels": levels_json(e.habit),
+                    "svg": str(picto_for(e.habit, e.display_state(today), e.level)),
                 }
                 for e in items
             ]
@@ -193,9 +245,6 @@ def habits_page(
     habits = db.scalars(
         select(Habit).where(Habit.user_id == user.id).order_by(Habit.archived, Habit.name)
     ).all()
-    levels = db.scalars(
-        select(Level).where(Level.user_id == user.id).order_by(Level.sort_order, Level.id)
-    ).all()
     return templates.TemplateResponse(
         request,
         "habits.html",
@@ -203,7 +252,6 @@ def habits_page(
             "user": user,
             "habits": habits,
             "since": since,
-            "levels": levels,
             "tags": _user_tags(db, user),
             "catalogue": pictograms.catalogue(),
             "default_picto": pictograms.DEFAULT_KEY,
@@ -211,9 +259,119 @@ def habits_page(
     )
 
 
-@router.get("/levels", response_class=HTMLResponse)
-def levels_page(request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
-    levels = db.scalars(
-        select(Level).where(Level.user_id == user.id).order_by(Level.sort_order, Level.id)
-    ).all()
-    return templates.TemplateResponse(request, "levels.html", {"user": user, "levels": levels})
+@router.get("/levels")
+def levels_page():
+    """Levels now live inside each habit (habit editor)."""
+    return RedirectResponse("/habits", status_code=303)
+
+
+# ---------- Stats ----------
+
+def _period_bounds(period: str, anchor: date) -> tuple[date, date]:
+    if period == "month":
+        start = anchor.replace(day=1)
+        return start, _shift_month(start, 1) - timedelta(days=1)
+    start = anchor - timedelta(days=anchor.weekday())  # Monday
+    return start, start + timedelta(days=6)
+
+
+def _period_label(period: str, start: date, end: date) -> str:
+    if period == "month":
+        return start.strftime("%B %Y")
+    if start.year != end.year:
+        return f"{start:%d %b %Y} – {end:%d %b %Y}"
+    if start.month != end.month:
+        return f"{start:%d %b} – {end:%d %b %Y}"
+    return f"{start:%d} – {end:%d %b %Y}"
+
+
+def _stats_rows(entries: list[Entry], today: date) -> list[dict]:
+    """Per habit: done / missed / waiting counts and points; per level for multi-level habits."""
+    rows: dict[int, dict] = {}
+    for e in entries:
+        state = e.display_state(today)
+        if state == "planned":  # future: not reported yet
+            continue
+        h = e.habit
+        row = rows.get(h.id)
+        if row is None:
+            row = rows[h.id] = {
+                "habit": h,
+                "done": 0, "missed": 0, "waiting": 0, "points": 0,
+                "has_points": any(lvl.points is not None for lvl in h.levels),
+                "levels": {lvl.id: {"level": lvl, "done": 0, "points": 0} for lvl in h.levels},
+            }
+        if state == "done":
+            row["done"] += 1
+            pts = e.level.points or 0
+            row["points"] += pts
+            per = row["levels"].setdefault(e.level_id, {"level": e.level, "done": 0, "points": 0})
+            per["done"] += 1
+            per["points"] += pts
+        elif state == "missed":
+            row["missed"] += 1
+        else:
+            row["waiting"] += 1
+    out = []
+    for row in rows.values():
+        row["multi"] = len(row["habit"].levels) > 1
+        row["levels"] = [v for v in row["levels"].values()]
+        out.append(row)
+    out.sort(key=lambda r: (-r["points"], -r["done"], r["habit"].name.casefold()))
+    return out
+
+
+def _period_entries(db: Session, user: User, start: date, end: date) -> list[Entry]:
+    return list(db.scalars(
+        select(Entry)
+        .where(Entry.user_id == user.id, Entry.date >= start, Entry.date <= end)
+        .order_by(Entry.date, Entry.id)
+    ))
+
+
+@router.get("/stats", response_class=HTMLResponse)
+def stats_page(
+    request: Request,
+    period: str = "week",
+    date_: str | None = Query(default=None, alias="date"),
+    user: User = Depends(page_user),
+    db: Session = Depends(get_db),
+    today: date = Depends(user_today),
+):
+    if period not in ("week", "month"):
+        period = "week"
+    try:
+        anchor = date.fromisoformat(date_) if date_ else today
+    except ValueError:
+        anchor = today
+    start, end = _period_bounds(period, anchor)
+    prev_start, prev_end = _period_bounds(period, start - timedelta(days=1))
+    next_start, _ = _period_bounds(period, end + timedelta(days=1))
+    cur_start, _ = _period_bounds(period, today)
+
+    rows = _stats_rows(_period_entries(db, user, start, end), today)
+    prev_rows = _stats_rows(_period_entries(db, user, prev_start, prev_end), today)
+    total = sum(r["points"] for r in rows)
+    prev_total = sum(r["points"] for r in prev_rows)
+    any_points = any(r["has_points"] for r in rows + prev_rows)
+
+    return templates.TemplateResponse(
+        request,
+        "stats.html",
+        {
+            "user": user,
+            "period": period,
+            "label": _period_label(period, start, end),
+            "start": start,
+            "prev_start": prev_start,
+            "next_start": next_start,
+            "is_current": start == cur_start,
+            "rows": rows,
+            "total": total,
+            "prev_total": prev_total,
+            # For the client-side total under the tag filter.
+            "prev_items": [{"points": r["points"], "tags": r["habit"].tag_names} for r in prev_rows],
+            "any_points": any_points,
+            "tags": _user_tags(db, user),
+        },
+    )

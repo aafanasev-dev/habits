@@ -1,23 +1,22 @@
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select, update
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import pictograms
 from app.db import get_db
 from app.deps import current_user, user_today, writable_user
-from app.models import Entry, Habit, Level, Tag, User, habit_tags
+from app.models import Entry, Habit, HabitLevel, Tag, User, habit_tags
 from app.schemas import (
     EntryIn,
+    EntryLevel,
     EntryOut,
     HabitIn,
     HabitOut,
     HabitPatch,
-    LevelIn,
-    LevelOut,
-    LevelPatch,
+    LevelSpec,
 )
 
 router = APIRouter(prefix="/api")
@@ -30,9 +29,43 @@ def _own(db: Session, model, obj_id: int, user: User):
     return obj
 
 
-def _check_level(db: Session, level_id: int | None, user: User) -> None:
-    if level_id is not None:
-        _own(db, Level, level_id, user)
+def _set_levels(db: Session, habit: Habit, specs: list[LevelSpec]) -> None:
+    """Make the habit's levels match the editor's list: update by id, create without id,
+    remove the rest. Removing a level that calendar entries use is refused (400)."""
+    current = {lvl.id: lvl for lvl in habit.levels}
+    keep_ids = {s.id for s in specs if s.id is not None}
+    unknown = keep_ids - current.keys()
+    if unknown:
+        raise HTTPException(404, "Level not found")
+    for lvl in current.values():
+        if lvl.id in keep_ids:
+            continue
+        used = db.scalar(select(func.count()).select_from(Entry).where(Entry.level_id == lvl.id))
+        if used:
+            raise HTTPException(
+                400,
+                f"Level '{lvl.label()}' is used by {used} calendar "
+                f"{'entry' if used == 1 else 'entries'}; it can't be removed.",
+            )
+    levels = []
+    for pos, spec in enumerate(specs):
+        lvl = current.get(spec.id) if spec.id is not None else HabitLevel()
+        lvl.position = pos
+        lvl.alias = spec.alias
+        lvl.glow_color = spec.glow_color
+        lvl.points = spec.points
+        levels.append(lvl)
+    habit.levels = levels  # delete-orphan removes the dropped ones
+
+
+def _habit_level(habit: Habit, level_id: int | None) -> HabitLevel:
+    """The habit's level with this id (400 if it belongs elsewhere); None = the first level."""
+    if level_id is None:
+        return habit.levels[0]
+    for lvl in habit.levels:
+        if lvl.id == level_id:
+            return lvl
+    raise HTTPException(400, "That level does not belong to this habit")
 
 
 def _set_tags(db: Session, habit: Habit, names: list[str], user: User) -> None:
@@ -60,41 +93,6 @@ def list_pictograms():
     return pictograms.catalogue()
 
 
-# ---------- Levels ----------
-
-@router.get("/levels", response_model=list[LevelOut])
-def list_levels(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return db.scalars(
-        select(Level).where(Level.user_id == user.id).order_by(Level.sort_order, Level.id)
-    ).all()
-
-
-@router.post("/levels", response_model=LevelOut, status_code=201)
-def create_level(body: LevelIn, user: User = Depends(writable_user), db: Session = Depends(get_db)):
-    level = Level(user_id=user.id, **body.model_dump())
-    db.add(level)
-    db.commit()
-    return level
-
-
-@router.patch("/levels/{level_id}", response_model=LevelOut)
-def patch_level(level_id: int, body: LevelPatch, user: User = Depends(writable_user), db: Session = Depends(get_db)):
-    level = _own(db, Level, level_id, user)
-    for key, value in body.model_dump(exclude_unset=True).items():
-        setattr(level, key, value)
-    db.commit()
-    return level
-
-
-@router.delete("/levels/{level_id}", status_code=204)
-def delete_level(level_id: int, user: User = Depends(writable_user), db: Session = Depends(get_db)):
-    level = _own(db, Level, level_id, user)
-    db.execute(update(Habit).where(Habit.level_id == level.id).values(level_id=None))
-    db.delete(level)
-    db.commit()
-    return Response(status_code=204)
-
-
 # ---------- Tags ----------
 
 @router.get("/tags", response_model=list[str])
@@ -118,9 +116,11 @@ def list_habits(
 
 @router.post("/habits", response_model=HabitOut, status_code=201)
 def create_habit(body: HabitIn, user: User = Depends(writable_user), db: Session = Depends(get_db)):
-    _check_level(db, body.level_id, user)
-    habit = Habit(user_id=user.id, **body.model_dump(exclude={"tags"}))
+    if any(spec.id is not None for spec in body.levels):
+        raise HTTPException(400, "New habits can't reuse existing levels")
+    habit = Habit(user_id=user.id, **body.model_dump(exclude={"tags", "levels"}))
     db.add(habit)
+    _set_levels(db, habit, body.levels)
     _set_tags(db, habit, body.tags, user)
     db.commit()
     return habit
@@ -129,9 +129,9 @@ def create_habit(body: HabitIn, user: User = Depends(writable_user), db: Session
 @router.patch("/habits/{habit_id}", response_model=HabitOut)
 def patch_habit(habit_id: int, body: HabitPatch, user: User = Depends(writable_user), db: Session = Depends(get_db)):
     habit = _own(db, Habit, habit_id, user)
-    data = body.model_dump(exclude_unset=True)
-    if "level_id" in data:
-        _check_level(db, data["level_id"], user)
+    data = body.model_dump(exclude_unset=True, exclude={"levels"})
+    if body.levels is not None:
+        _set_levels(db, habit, body.levels)
     tags = data.pop("tags", None)
     if tags is not None:
         _set_tags(db, habit, tags, user)
@@ -156,6 +156,7 @@ def _entry_out(entry: Entry, today: date) -> EntryOut:
     return EntryOut(
         id=entry.id,
         habit_id=entry.habit_id,
+        level_id=entry.level_id,
         date=entry.date,
         status=entry.status,
         state=entry.display_state(today),
@@ -193,9 +194,11 @@ def create_entry(
     status = body.status or ("planned" if is_future else "done")
     if is_future and status != "planned":
         raise HTTPException(400, "Future days can only be planned, not approved")
+    level = _habit_level(habit, body.level_id)
     entry = Entry(
         user_id=user.id,
         habit_id=habit.id,
+        level_id=level.id,
         date=body.date,
         status=status,
         note=body.note,
@@ -210,10 +213,14 @@ def create_entry(
     return _entry_out(entry, today)
 
 
-def _set_status(entry_id: int, status: str, user: User, db: Session, today: date) -> EntryOut:
+def _set_status(
+    entry_id: int, status: str, user: User, db: Session, today: date, level_id: int | None = None
+) -> EntryOut:
     entry = _own(db, Entry, entry_id, user)
     if status != "planned" and entry.date > today:
         raise HTTPException(400, "This day has not come yet")
+    if level_id is not None:
+        entry.level_id = _habit_level(entry.habit, level_id).id
     entry.status = status
     entry.approved_at = datetime.now(timezone.utc) if status == "done" else None
     db.commit()
@@ -221,8 +228,30 @@ def _set_status(entry_id: int, status: str, user: User, db: Session, today: date
 
 
 @router.post("/entries/{entry_id}/approve", response_model=EntryOut)
-def approve_entry(entry_id: int, user: User = Depends(writable_user), db: Session = Depends(get_db), today: date = Depends(user_today)):
-    return _set_status(entry_id, "done", user, db, today)
+def approve_entry(
+    entry_id: int,
+    body: EntryLevel | None = Body(default=None),
+    user: User = Depends(writable_user),
+    db: Session = Depends(get_db),
+    today: date = Depends(user_today),
+):
+    """Mark done; for a multi-level habit the body may say which level was actually done."""
+    return _set_status(entry_id, "done", user, db, today, body.level_id if body else None)
+
+
+@router.patch("/entries/{entry_id}", response_model=EntryOut)
+def set_entry_level(
+    entry_id: int,
+    body: EntryLevel,
+    user: User = Depends(writable_user),
+    db: Session = Depends(get_db),
+    today: date = Depends(user_today),
+):
+    entry = _own(db, Entry, entry_id, user)
+    entry.level_id = _habit_level(entry.habit, body.level_id).id
+    db.commit()
+    db.refresh(entry)
+    return _entry_out(entry, today)
 
 
 @router.post("/entries/{entry_id}/miss", response_model=EntryOut)
