@@ -225,6 +225,28 @@ legend { font-weight: 600; padding: 0 4px; }
 .list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .list li:first-child { border-top: 0; }
 .list li.archived { opacity: .55; }
+.list li.editing { background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+.list li.editor-row { display: block; border-top: 0; padding: 0 0 10px; }
+
+/* ---------- Habits page: "+" button and the movable editor ---------- */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: .6em; }
+.card-head h1 { margin: 0; }
+.round-add {
+  width: 38px; height: 38px; padding: 0; border-radius: 50%; flex: none;
+  background: var(--accent); border-color: var(--accent); color: var(--accent-text);
+  font-size: 26px; line-height: 1; font-weight: 400;
+  box-shadow: 0 2px 6px var(--shadow); transition: transform .15s;
+}
+.round-add:hover { border-color: var(--accent); filter: brightness(1.08); }
+.round-add[aria-expanded="true"] { transform: rotate(45deg); }
+.habit-editor {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px; margin: 8px 0 12px;
+}
+.habit-editor h2 { margin-bottom: .8em; }
+.habit-editor input, .habit-editor textarea, .habit-editor select, .habit-editor .tag-editor { background: var(--surface); }
+.habit-editor .tag-editor input { background: transparent; }
+
 .tag { font-size: .75rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; color: var(--muted); font-weight: normal; }
 
 /* ---------- Tags ---------- */
@@ -308,7 +330,7 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 .readonly .level-row button, .readonly [data-action],
 .readonly .pending-strip .actions, .readonly #day-add, .readonly #add-title { display: none !important; }
 .readonly .level-row input { pointer-events: none; }
-.readonly .habits-form-card { display: none; }
+.readonly #add-habit, .readonly #habit-editor { display: none !important; }
 
 /* ---------- Admin ---------- */
 .table-wrap { overflow-x: auto; margin-top: 12px; }

@@ -291,3 +291,13 @@ def test_missed_pictogram_is_crossed():
     missed = str(pictograms.render("circle:blue", "missed"))
     assert "miss-x" in missed and "#e53935" in missed and 'stroke="#000"' in missed
     assert "miss-x" not in str(pictograms.render("circle:blue", "done"))
+
+
+def test_habits_page_editor_hidden_behind_add_button(alice):
+    make_habit(alice)
+    page = alice.get("/habits").text
+    assert 'id="add-habit"' in page
+    assert '<div class="habit-editor" id="habit-editor" hidden>' in page
+    assert "habits-form-card" not in page
+    # The editor sits above the list.
+    assert page.index('id="habit-editor"') < page.index('id="habit-list"')

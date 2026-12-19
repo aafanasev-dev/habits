@@ -2,31 +2,15 @@
 {% block title %}Habits{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Your habits</h1>
+  <div class="card-head">
+    <h1>Your habits</h1>
+    <button type="button" class="btn round-add" id="add-habit" aria-label="New habit" title="New habit" aria-expanded="false" aria-controls="habit-editor">+</button>
+  </div>
   {% include "_tag_panel.html" %}
-  {% if not habits %}<p class="empty">No habits yet. Add one below.</p>{% endif %}
+  {% if not habits %}<p class="empty">No habits yet. Press + to add one.</p>{% endif %}
   <p class="empty" id="all-filtered" hidden>No habits match the selected tags.</p>
-  <ul class="list">
-    {% for h in habits %}
-    <li class="{{ 'archived' if h.archived }}" data-tags='{{ h.tag_names|tojson }}'>
-      {{ picto_for(h, "pending" if h.level and h.level.glow_color else "done") }}
-      <div class="grow">
-        <strong>{{ h.name }}</strong>{% if h.level %} <span class="tag">{{ h.level.name }}</span>{% endif %}{% for t in h.tag_names %} <span class="tag user-tag">#{{ t }}</span>{% endfor %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
-        {% if h.description %}<div class="muted">{{ h.description }}</div>{% endif %}
-        <div class="muted since">Last done: {{ since.get(h.id, "Never") }}</div>
-      </div>
-      {% if h.archived %}
-      <button class="btn small" data-restore="{{ h.id }}">Restore</button>
-      {% else %}
-      <button class="btn small" data-edit='{{ {"id": h.id, "name": h.name, "description": h.description, "pictogram": h.pictogram, "level_id": h.level_id, "tags": h.tag_names}|tojson }}'>Edit</button>
-      <button class="btn small ghost" data-archive="{{ h.id }}">Archive</button>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-
-<section class="card habits-form-card">
+  <div id="editor-top">
+  <div class="habit-editor" id="habit-editor" hidden>
   <h2 id="form-title">New habit</h2>
   <form id="habit-form" class="stack">
     <input type="hidden" name="id">
@@ -88,9 +72,29 @@
     </fieldset>
     <div class="row">
       <button class="btn primary" type="submit">Save</button>
-      <button class="btn ghost" type="button" id="cancel-edit" hidden>Cancel</button>
+      <button class="btn ghost" type="button" id="cancel-edit">Cancel</button>
     </div>
   </form>
+  </div>
+  </div>
+  <ul class="list" id="habit-list">
+    {% for h in habits %}
+    <li class="{{ 'archived' if h.archived }}" data-tags='{{ h.tag_names|tojson }}'>
+      {{ picto_for(h, "pending" if h.level and h.level.glow_color else "done") }}
+      <div class="grow">
+        <strong>{{ h.name }}</strong>{% if h.level %} <span class="tag">{{ h.level.name }}</span>{% endif %}{% for t in h.tag_names %} <span class="tag user-tag">#{{ t }}</span>{% endfor %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
+        {% if h.description %}<div class="muted">{{ h.description }}</div>{% endif %}
+        <div class="muted since">Last done: {{ since.get(h.id, "Never") }}</div>
+      </div>
+      {% if h.archived %}
+      <button class="btn small" data-restore="{{ h.id }}">Restore</button>
+      {% else %}
+      <button class="btn small" data-edit='{{ {"id": h.id, "name": h.name, "description": h.description, "pictogram": h.pictogram, "level_id": h.level_id, "tags": h.tag_names}|tojson }}'>Edit</button>
+      <button class="btn small ghost" data-archive="{{ h.id }}">Archive</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
 </section>
 {% endblock %}
 {% block scripts %}

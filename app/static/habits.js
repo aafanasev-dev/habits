@@ -1,6 +1,8 @@
 (function () {
   const form = document.getElementById("habit-form");
   const pictoInput = form.elements.pictogram;
+  // Read once: on a hidden input, setting .value also overwrites defaultValue.
+  const DEFAULT_PICTO = pictoInput.value;
   const cancel = document.getElementById("cancel-edit");
   const formTitle = document.getElementById("form-title");
   const items = Array.from(form.querySelectorAll(".picker-item"));
@@ -99,6 +101,7 @@
       next && next.focus();
     } else if (ev.key === "Escape") {
       ev.preventDefault();
+      ev.stopPropagation();  // close only the dropdown, not the whole editor
       closePanel(true);
     } else if (ev.key === "Tab") {
       closePanel(false);
@@ -178,13 +181,80 @@
     location.reload();
   });
 
-  cancel.addEventListener("click", () => {
+  // ---- Editor panel: hidden by default; "+" shows it above the list, Edit right below a habit ----
+  const editor = document.getElementById("habit-editor");
+  const editorTop = document.getElementById("editor-top");
+  const addBtn = document.getElementById("add-habit");
+  let mode = null;        // null (closed) | "new" | "edit"
+  let editingLi = null;   // the habit row being edited
+  let editorRow = null;   // temporary <li> holding the editor under that row
+
+  function resetForm() {
     form.reset();
     form.elements.id.value = "";
-    setKey(pictoInput.defaultValue);
+    setKey(DEFAULT_PICTO);
     setTags([]);
-    cancel.hidden = true;
+    tagInput.value = "";
+  }
+
+  function detach() {
+    if (!colorPanel.hidden) closePanel(false);
+    editorTop.appendChild(editor);
+    if (editorRow) { editorRow.remove(); editorRow = null; }
+    if (editingLi) { editingLi.classList.remove("editing"); editingLi = null; }
+  }
+
+  function show() {
+    editor.hidden = false;
+    addBtn.setAttribute("aria-expanded", String(mode === "new"));
+    addBtn.setAttribute("aria-label", mode === "new" ? "Close new habit" : "New habit");
+    editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    form.elements.name.focus({ preventScroll: true });
+  }
+
+  function openNew() {
+    detach();
+    resetForm();
+    mode = "new";
     formTitle.textContent = "New habit";
+    show();
+  }
+
+  function openEdit(btn) {
+    const h = JSON.parse(btn.dataset.edit);
+    detach();
+    resetForm();
+    const f = form.elements;
+    f.id.value = h.id;
+    f.name.value = h.name;
+    f.description.value = h.description || "";
+    f.level_id.value = h.level_id || "";
+    setKey(h.pictogram);
+    setTags(h.tags);
+    mode = "edit";
+    formTitle.textContent = "Edit habit";
+    editingLi = btn.closest("li");
+    editingLi.classList.add("editing");
+    editorRow = document.createElement("li");
+    editorRow.className = "editor-row";
+    editorRow.appendChild(editor);
+    editingLi.after(editorRow);
+    show();
+  }
+
+  function closeEditor() {
+    detach();
+    resetForm();
+    mode = null;
+    editor.hidden = true;
+    addBtn.setAttribute("aria-expanded", "false");
+    addBtn.setAttribute("aria-label", "New habit");
+  }
+
+  addBtn.addEventListener("click", () => (mode === "new" ? closeEditor() : openNew()));
+  cancel.addEventListener("click", closeEditor);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && mode && colorPanel.hidden) closeEditor();
   });
 
   document.addEventListener("click", async (ev) => {
@@ -192,18 +262,8 @@
     const archive = ev.target.closest("[data-archive]");
     const restore = ev.target.closest("[data-restore]");
     if (edit) {
-      const h = JSON.parse(edit.dataset.edit);
-      const f = form.elements;
-      f.id.value = h.id;
-      f.name.value = h.name;
-      f.description.value = h.description || "";
-      f.level_id.value = h.level_id || "";
-      setKey(h.pictogram);
-      setTags(h.tags);
-      cancel.hidden = false;
-      formTitle.textContent = "Edit habit";
-      form.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
-      f.name.focus({ preventScroll: true });
+      if (mode === "edit" && editingLi === edit.closest("li")) closeEditor();
+      else openEdit(edit);
     } else if (archive) {
       if (!confirmClick(archive)) return;
       await api("DELETE", `/api/habits/${archive.dataset.archive}`);
@@ -215,4 +275,6 @@
   });
 
   setKey(pictoInput.value);
+  // First visit: no habits yet, so show the editor straight away.
+  if (!document.querySelector("#habit-list > li") && !document.body.classList.contains("readonly")) openNew();
 })();
