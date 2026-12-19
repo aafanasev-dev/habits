@@ -108,15 +108,70 @@
     if (!colorPanel.hidden && !ev.target.closest(".color-select")) closePanel(false);
   });
 
+  // ---- Tags editor ----
+  const tagInput = document.getElementById("tag-input");
+  const tagChips = document.getElementById("tag-chips");
+  let tags = [];
+
+  function renderTags() {
+    tagChips.replaceChildren(...tags.map((t, i) => {
+      const chip = document.createElement("span");
+      chip.className = "tag-token";
+      chip.textContent = t;
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "tag-remove";
+      x.setAttribute("aria-label", `Remove tag ${t}`);
+      x.textContent = "×";
+      x.addEventListener("click", () => { tags.splice(i, 1); renderTags(); tagInput.focus(); });
+      chip.appendChild(x);
+      return chip;
+    }));
+  }
+  function setTags(list) { tags = (list || []).slice(); renderTags(); }
+  function commitTagInput() {
+    const name = tagInput.value.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" ");
+    tagInput.value = "";
+    if (!name) return;
+    if (!tags.some(t => t.toLowerCase() === name.toLowerCase())) tags.push(name.slice(0, 50));
+    renderTags();
+  }
+  tagInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === ",") {
+      ev.preventDefault();
+      commitTagInput();
+    } else if (ev.key === "Backspace" && !tagInput.value && tags.length) {
+      tags.pop();
+      renderTags();
+    }
+  });
+  // Picking a suggestion from the datalist fires "input" with the full value.
+  tagInput.addEventListener("input", (ev) => {
+    if (ev.inputType === "insertReplacementText" || ev.inputType === undefined) commitTagInput();
+  });
+  tagInput.addEventListener("blur", commitTagInput);
+  document.getElementById("tag-editor").addEventListener("click", (ev) => {
+    if (ev.target.id === "tag-editor" || ev.target.id === "tag-chips") tagInput.focus();
+  });
+
+  // Empty-state line when the tag filter hides every habit.
+  const allFiltered = document.getElementById("all-filtered");
+  document.addEventListener("tagfilter:change", () => {
+    const rows = Array.from(document.querySelectorAll(".list li[data-tags]"));
+    allFiltered.hidden = !rows.length || rows.some(r => !r.classList.contains("tag-hidden"));
+  });
+
   // ---- Save / edit ----
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    commitTagInput();
     const f = form.elements;
     const body = {
       name: f.name.value.trim(),
       description: f.description.value.trim(),
       pictogram: f.pictogram.value,
       level_id: f.level_id.value ? Number(f.level_id.value) : null,
+      tags,
     };
     if (f.id.value) await api("PATCH", `/api/habits/${f.id.value}`, body);
     else await api("POST", "/api/habits", body);
@@ -127,6 +182,7 @@
     form.reset();
     form.elements.id.value = "";
     setKey(pictoInput.defaultValue);
+    setTags([]);
     cancel.hidden = true;
     formTitle.textContent = "New habit";
   });
@@ -143,6 +199,7 @@
       f.description.value = h.description || "";
       f.level_id.value = h.level_id || "";
       setKey(h.pictogram);
+      setTags(h.tags);
       cancel.hidden = false;
       formTitle.textContent = "Edit habit";
       form.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });

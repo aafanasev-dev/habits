@@ -124,8 +124,9 @@ legend { font-weight: 600; padding: 0 4px; }
 
 /* ---------- Pictograms ---------- */
 .picto { width: 28px; height: 28px; flex: none; display: inline-block; vertical-align: middle; transition: filter .2s; }
-.picto.planned, .picto.pending, .picto.missed { filter: grayscale(1); }
-.picto.missed { opacity: .35; }
+.picto.planned, .picto.pending { filter: grayscale(1); }
+/* Missed: full color, no glow, crossed out (the cross is part of the SVG, see pictograms.render). */
+.picto.missed { filter: none; }
 /* Grayscale first, then a colored glow on top: the glow keeps its color. */
 .picto.glow { filter: drop-shadow(0 0 2px var(--glow)) drop-shadow(0 0 5px var(--glow)); }
 .picto.pending.glow { filter: grayscale(1) drop-shadow(0 0 2px var(--glow)) drop-shadow(0 0 5px var(--glow)); }
@@ -226,6 +227,36 @@ legend { font-weight: 600; padding: 0 4px; }
 .list li.archived { opacity: .55; }
 .tag { font-size: .75rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; color: var(--muted); font-weight: normal; }
 
+/* ---------- Tags ---------- */
+.tag.user-tag { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.tag-hidden { display: none !important; }
+.tag-panel { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tag-chip {
+  font: inherit; font-size: .85rem; cursor: pointer; padding: 3px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+}
+.tag-chip:hover { border-color: var(--muted); color: var(--text); }
+.tag-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.tag-chip.tag-all, .tag-chip.tag-none { font-weight: 600; }
+.tags-field { display: flex; flex-direction: column; gap: 4px; }
+.tags-field > label { font-weight: 600; }
+.tag-editor {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; cursor: text;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px;
+}
+.tag-editor:focus-within { border-color: var(--accent); }
+.tag-chips { display: contents; }
+.tag-editor input { border: 0; background: transparent; padding: 2px; flex: 1; min-width: 8em; outline: none; }
+.tag-token {
+  display: inline-flex; align-items: center; gap: 2px; font-size: .85rem;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 4px 0 10px;
+}
+.tag-remove {
+  font: inherit; line-height: 1; cursor: pointer; border: 0; background: transparent; color: var(--muted);
+  padding: 2px 4px; border-radius: 50%;
+}
+.tag-remove:hover { color: var(--danger); }
+
 /* ---------- Dialog ---------- */
 dialog {
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
@@ -265,6 +296,8 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
   .picker { grid-template-columns: repeat(6, 1fr); }
   .color-panel { grid-template-columns: repeat(3, auto); }
   .username { display: none; }
+  .tag-panel { gap: 4px; }
+  .tag-chip { padding: 2px 9px; font-size: .8rem; }
   .month-nav h1 { min-width: 0; font-size: 1.15rem; }
 }
 

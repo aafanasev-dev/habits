@@ -3,20 +3,22 @@
 {% block content %}
 <section class="card">
   <h1>Your habits</h1>
+  {% include "_tag_panel.html" %}
   {% if not habits %}<p class="empty">No habits yet. Add one below.</p>{% endif %}
+  <p class="empty" id="all-filtered" hidden>No habits match the selected tags.</p>
   <ul class="list">
     {% for h in habits %}
-    <li class="{{ 'archived' if h.archived }}">
+    <li class="{{ 'archived' if h.archived }}" data-tags='{{ h.tag_names|tojson }}'>
       {{ picto_for(h, "pending" if h.level and h.level.glow_color else "done") }}
       <div class="grow">
-        <strong>{{ h.name }}</strong>{% if h.level %} <span class="tag">{{ h.level.name }}</span>{% endif %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
+        <strong>{{ h.name }}</strong>{% if h.level %} <span class="tag">{{ h.level.name }}</span>{% endif %}{% for t in h.tag_names %} <span class="tag user-tag">#{{ t }}</span>{% endfor %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
         {% if h.description %}<div class="muted">{{ h.description }}</div>{% endif %}
         <div class="muted since">Last done: {{ since.get(h.id, "Never") }}</div>
       </div>
       {% if h.archived %}
       <button class="btn small" data-restore="{{ h.id }}">Restore</button>
       {% else %}
-      <button class="btn small" data-edit='{{ {"id": h.id, "name": h.name, "description": h.description, "pictogram": h.pictogram, "level_id": h.level_id}|tojson }}'>Edit</button>
+      <button class="btn small" data-edit='{{ {"id": h.id, "name": h.name, "description": h.description, "pictogram": h.pictogram, "level_id": h.level_id, "tags": h.tag_names}|tojson }}'>Edit</button>
       <button class="btn small ghost" data-archive="{{ h.id }}">Archive</button>
       {% endif %}
     </li>
@@ -37,6 +39,15 @@
       </select>
       {% if not levels %}<small class="muted">Define levels on the <a href="/levels">Levels</a> page to give habits a glow color.</small>{% endif %}
     </label>
+    <div class="tags-field">
+      <label for="tag-input">Tags</label>
+      <div class="tag-editor" id="tag-editor">
+        <span id="tag-chips" class="tag-chips"></span>
+        <input id="tag-input" list="tag-suggestions" maxlength="50" autocomplete="off" placeholder="Add a tag, press Enter">
+      </div>
+      <datalist id="tag-suggestions">{% for t in tags %}<option value="{{ t }}">{% endfor %}</datalist>
+      <small class="muted">Use tags to group habits and filter the calendar.</small>
+    </div>
     <fieldset class="picto-field">
       <legend>Pictogram</legend>
       <input type="hidden" name="pictogram" value="{{ default_picto }}">
@@ -82,4 +93,7 @@
   </form>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='habits.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='habits.js') }}"></script>
+<script src="{{ url_for('static', path='tagfilter.js') }}"></script>
+{% endblock %}

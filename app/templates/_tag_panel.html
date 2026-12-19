@@ -1,0 +1,10 @@
+{# Toggleable tag filter, shared by the Habits and Calendar pages (see static/tagfilter.js). #}
+{% if tags %}
+<div class="tag-panel" id="tag-panel" role="group" aria-label="Filter by tag">
+  <button type="button" class="tag-chip tag-all" data-tag-all aria-pressed="true">All habits</button>
+  <button type="button" class="tag-chip tag-none" data-tag-untagged aria-pressed="true">Without tags</button>
+  {% for t in tags %}
+  <button type="button" class="tag-chip" data-tag="{{ t }}" aria-pressed="true">{{ t }}</button>
+  {% endfor %}
+</div>
+{% endif %}

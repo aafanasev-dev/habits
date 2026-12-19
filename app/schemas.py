@@ -47,13 +47,40 @@ def _check_picto(v: str | None) -> str | None:
     return v
 
 
+MAX_TAGS = 20
+MAX_TAG_LEN = 50
+
+
+def _clean_tags(v: list[str] | None) -> list[str] | None:
+    """Trim, drop empty, collapse inner spaces, dedupe ignoring case (first spelling wins)."""
+    if v is None:
+        return None
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in v:
+        name = " ".join(str(raw).split())
+        if not name:
+            continue
+        if len(name) > MAX_TAG_LEN:
+            raise ValueError(f"a tag can be at most {MAX_TAG_LEN} characters")
+        if name.casefold() in seen:
+            continue
+        seen.add(name.casefold())
+        out.append(name)
+    if len(out) > MAX_TAGS:
+        raise ValueError(f"a habit can have at most {MAX_TAGS} tags")
+    return out
+
+
 class HabitIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
     pictogram: str = pictograms.DEFAULT_KEY
     level_id: int | None = None
+    tags: list[str] = []
 
     _picto = field_validator("pictogram")(_check_picto)
+    _tags = field_validator("tags")(_clean_tags)
 
 
 class HabitPatch(BaseModel):
@@ -62,8 +89,10 @@ class HabitPatch(BaseModel):
     pictogram: str | None = None
     level_id: int | None = None
     archived: bool | None = None
+    tags: list[str] | None = None
 
     _picto = field_validator("pictogram")(_check_picto)
+    _tags = field_validator("tags")(_clean_tags)
 
 
 class HabitOut(BaseModel):
@@ -74,6 +103,7 @@ class HabitOut(BaseModel):
     pictogram: str
     level_id: int | None
     archived: bool
+    tags: list[str] = Field(validation_alias="tag_names")
 
 
 class EntryIn(BaseModel):

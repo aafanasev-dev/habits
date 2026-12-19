@@ -7,7 +7,9 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Column,
     String,
+    Table,
     Text,
     UniqueConstraint,
     false,
@@ -73,6 +75,23 @@ class Level(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class Tag(Base):
+    __tablename__ = "tags"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_tag_user_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(50), nullable=False)
+
+
+habit_tags = Table(
+    "habit_tags",
+    Base.metadata,
+    Column("habit_id", ForeignKey("habits.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
 class Habit(Base):
     __tablename__ = "habits"
 
@@ -88,6 +107,11 @@ class Habit(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     level: Mapped[Level | None] = relationship(lazy="joined")
+    tags: Mapped[list[Tag]] = relationship(secondary=habit_tags, lazy="selectin", order_by=Tag.name)
+
+    @property
+    def tag_names(self) -> list[str]:
+        return sorted((t.name for t in self.tags), key=str.casefold)
 
 
 class Entry(Base):

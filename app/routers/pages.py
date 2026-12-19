@@ -12,7 +12,7 @@ from app import access, pictograms
 from app.config import get_settings
 from app.db import get_db
 from app.deps import page_user, user_today
-from app.models import Entry, Habit, Level, User
+from app.models import Entry, Habit, Level, Tag, User
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
@@ -34,6 +34,10 @@ LOGIN_ERRORS = {
     "not_invited": "Your account isn't on the list. Ask the admin for an invite link.",
     "google_unreachable": "Couldn't reach Google to finish signing in. Please try again.",
 }
+
+
+def _user_tags(db: Session, user: User) -> list[str]:
+    return sorted(db.scalars(select(Tag.name).where(Tag.user_id == user.id)), key=str.casefold)
 
 
 def _parse_month(value: str | None, today: date) -> date:
@@ -124,7 +128,8 @@ def calendar_page(
     js_data = {
         "today": today.isoformat(),
         "habits": [
-            {"id": h.id, "name": h.name, "svg": str(picto_for(h, "done"))} for h in habits
+            {"id": h.id, "name": h.name, "tags": h.tag_names, "svg": str(picto_for(h, "done"))}
+            for h in habits
         ],
         "days": {
             d.isoformat(): [
@@ -133,6 +138,7 @@ def calendar_page(
                     "habit_id": e.habit_id,
                     "name": e.habit.name,
                     "description": e.habit.description,
+                    "tags": e.habit.tag_names,
                     "state": e.display_state(today),
                     "svg": str(picto_for(e.habit, e.display_state(today))),
                 }
@@ -155,6 +161,7 @@ def calendar_page(
             "by_day": by_day,
             "pending": pending,
             "habits": habits,
+            "tags": _user_tags(db, user),
             "js_data": js_data,
             "weekday_names": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
         },
@@ -197,6 +204,7 @@ def habits_page(
             "habits": habits,
             "since": since,
             "levels": levels,
+            "tags": _user_tags(db, user),
             "catalogue": pictograms.catalogue(),
             "default_picto": pictograms.DEFAULT_KEY,
         },

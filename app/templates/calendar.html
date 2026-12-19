@@ -2,11 +2,11 @@
 {% block title %}{{ month.strftime("%B %Y") }} · Habits{% endblock %}
 {% block content %}
 {% if pending %}
-<section class="card pending-strip">
-  <h2>Needs approval <span class="count">{{ pending|length }}</span></h2>
+<section class="card pending-strip" id="pending-strip">
+  <h2>Needs approval <span class="count" id="pending-count">{{ pending|length }}</span></h2>
   <ul>
     {% for e in pending %}
-    <li data-entry="{{ e.id }}">
+    <li data-entry="{{ e.id }}" data-tags='{{ e.habit.tag_names|tojson }}'>
       <span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-state="pending">{{ picto_for(e.habit, "pending") }}</span>
       <span class="pending-name">{{ e.habit.name }}</span>
       <span class="muted">{{ e.date.strftime("%a %d %b") }}</span>
@@ -30,6 +30,8 @@
     {% endif %}
   </div>
 
+  {% include "_tag_panel.html" %}
+
   {% if not habits %}
   <p class="empty">You have no habits yet. <a href="/habits">Create your first habit</a>, then click a day to put it on the calendar.</p>
   {% endif %}
@@ -42,7 +44,7 @@
       data-date="{{ d.isoformat() }}" aria-label="{{ d.strftime('%A %d %B') }}">
       <span class="daynum">{{ d.day }}</span>
       <span class="day-pictos">
-        {% for e in by_day.get(d, []) %}{% set st = e.display_state(today) %}<span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-state="{{ st }}">{{ picto_for(e.habit, st) }}</span>{% endfor %}
+        {% for e in by_day.get(d, []) %}{% set st = e.display_state(today) %}<span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-state="{{ st }}" data-tags='{{ e.habit.tag_names|tojson }}'>{{ picto_for(e.habit, st) }}</span>{% endfor %}
       </span>
     </button>
     {% endfor %}{% endfor %}
@@ -68,4 +70,7 @@
 
 <script id="calendar-data" type="application/json">{{ js_data|tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='calendar.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='calendar.js') }}"></script>
+<script src="{{ url_for('static', path='tagfilter.js') }}"></script>
+{% endblock %}

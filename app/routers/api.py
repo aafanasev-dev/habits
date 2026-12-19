@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import pictograms
 from app.db import get_db
 from app.deps import current_user, user_today, writable_user
-from app.models import Entry, Habit, Level, User
+from app.models import Entry, Habit, Level, Tag, User, habit_tags
 from app.schemas import (
     EntryIn,
     EntryOut,
@@ -33,6 +33,24 @@ def _own(db: Session, model, obj_id: int, user: User):
 def _check_level(db: Session, level_id: int | None, user: User) -> None:
     if level_id is not None:
         _own(db, Level, level_id, user)
+
+
+def _set_tags(db: Session, habit: Habit, names: list[str], user: User) -> None:
+    """Point the habit at the user's tags with these names (created if new), then drop unused tags."""
+    existing = {t.name.casefold(): t for t in db.scalars(select(Tag).where(Tag.user_id == user.id))}
+    tags = []
+    for name in names:
+        tag = existing.get(name.casefold())
+        if tag is None:
+            tag = Tag(user_id=user.id, name=name)
+            db.add(tag)
+            existing[name.casefold()] = tag
+        tags.append(tag)
+    habit.tags = tags
+    db.flush()
+    used = select(habit_tags.c.tag_id)
+    for tag in db.scalars(select(Tag).where(Tag.user_id == user.id, Tag.id.not_in(used))):
+        db.delete(tag)
 
 
 # ---------- Pictograms ----------
@@ -77,6 +95,13 @@ def delete_level(level_id: int, user: User = Depends(writable_user), db: Session
     return Response(status_code=204)
 
 
+# ---------- Tags ----------
+
+@router.get("/tags", response_model=list[str])
+def list_tags(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return sorted(db.scalars(select(Tag.name).where(Tag.user_id == user.id)), key=str.casefold)
+
+
 # ---------- Habits ----------
 
 @router.get("/habits", response_model=list[HabitOut])
@@ -94,8 +119,9 @@ def list_habits(
 @router.post("/habits", response_model=HabitOut, status_code=201)
 def create_habit(body: HabitIn, user: User = Depends(writable_user), db: Session = Depends(get_db)):
     _check_level(db, body.level_id, user)
-    habit = Habit(user_id=user.id, **body.model_dump())
+    habit = Habit(user_id=user.id, **body.model_dump(exclude={"tags"}))
     db.add(habit)
+    _set_tags(db, habit, body.tags, user)
     db.commit()
     return habit
 
@@ -106,6 +132,9 @@ def patch_habit(habit_id: int, body: HabitPatch, user: User = Depends(writable_u
     data = body.model_dump(exclude_unset=True)
     if "level_id" in data:
         _check_level(db, data["level_id"], user)
+    tags = data.pop("tags", None)
+    if tags is not None:
+        _set_tags(db, habit, tags, user)
     for key, value in data.items():
         setattr(habit, key, value)
     db.commit()

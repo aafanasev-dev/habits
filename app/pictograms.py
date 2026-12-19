@@ -242,12 +242,23 @@ def catalogue() -> dict:
     }
 
 
+# Thin red cross with a black outline, drawn over missed pictograms.
+MISSED_CROSS = (
+    '<g class="miss-x" fill="none" stroke-linecap="round">'
+    '<path d="M5 5L19 19M19 5L5 19" stroke="#000" stroke-width="3.2"/>'
+    '<path d="M5 5L19 19M19 5L5 19" stroke="#e53935" stroke-width="1.6"/>'
+    "</g>"
+)
+
+
 def render(key: str, css_class: str = "", glow: str | None = None, title: str | None = None) -> Markup:
     resolved = _resolve(key) or _resolve(DEFAULT_KEY)
     inner, hex_color = resolved
     style = f"color:{hex_color}" + (f";--glow:{escape(glow)}" if glow else "")
     classes = "picto" + (f" {css_class}" if css_class else "") + (" glow" if glow else "")
     title_tag = f"<title>{escape(title)}</title>" if title else ""
+    if "missed" in css_class.split():
+        inner = inner + MISSED_CROSS
     return Markup(
         f'<svg class="{classes}" style="{style}" viewBox="0 0 24 24" fill="currentColor" '
         f'aria-hidden="{"false" if title else "true"}">{title_tag}{inner}</svg>'

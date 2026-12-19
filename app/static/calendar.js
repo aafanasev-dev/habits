@@ -51,11 +51,14 @@
     });
 
     addEl.innerHTML = "";
-    const available = data.habits.filter(h => !usedHabits.has(h.id));
+    const unused = data.habits.filter(h => !usedHabits.has(h.id));
+    const visible = (tags) => !window.tagFilter || window.tagFilter.isVisible(tags);
+    const available = unused.filter(h => visible(h.tags));
+    const filteredOut = unused.length - available.length;
     addTitle.hidden = !data.habits.length;
     if (!data.habits.length) {
       addEl.appendChild(el("p", { class: "muted", html: 'No habits yet. <a href="/habits">Create one</a>.' }));
-    } else if (!available.length) {
+    } else if (!unused.length) {
       addEl.appendChild(el("p", { class: "muted", text: "All habits are already on this day." }));
     }
     available.forEach(h => {
@@ -70,6 +73,10 @@
       row.appendChild(actions);
       addEl.appendChild(row);
     });
+    if (filteredOut) {
+      addEl.appendChild(el("p", { class: "muted small-text",
+        text: `${filteredOut} habit${filteredOut === 1 ? "" : "s"} hidden by tag filter` }));
+    }
     dialog.showModal();
   }
 
@@ -121,6 +128,15 @@
     if (tip && !tip.contains(ev.relatedTarget)) hidePopup();
   });
   window.addEventListener("scroll", hidePopup, { passive: true });
+
+  // Keep the "Needs approval" strip in step with the tag filter.
+  const strip = document.getElementById("pending-strip");
+  document.addEventListener("tagfilter:change", () => {
+    if (!strip) return;
+    const shown = strip.querySelectorAll("li[data-tags]:not(.tag-hidden)").length;
+    document.getElementById("pending-count").textContent = shown;
+    strip.hidden = shown === 0;
+  });
 
   document.querySelectorAll(".calendar .day").forEach(btn =>
     btn.addEventListener("click", () => openDay(btn.dataset.date)));

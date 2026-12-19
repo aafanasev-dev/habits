@@ -229,3 +229,65 @@ def test_habits_page_days_since_last_done(alice):
         "Delta": "Never",
         "Echo": "5 days ago",
     }
+
+
+# ---------- Tags ----------
+
+def test_habit_tags_cleaned_and_shared(alice, bob):
+    h1 = make_habit(alice, tags=["Health", " health ", "", "morning"])
+    assert h1["tags"] == ["Health", "morning"]
+    h2 = make_habit(alice, name="Swim", tags=["HEALTH"])
+    assert h2["tags"] == ["Health"]  # reuses the existing tag and its spelling
+    assert alice.get("/api/tags").json() == ["Health", "morning"]
+    assert make_habit(alice, name="Read")["tags"] == []
+
+    b = make_habit(bob, tags=["health"])
+    assert b["tags"] == ["health"]
+    assert bob.get("/api/tags").json() == ["health"]
+    assert alice.get("/api/tags").json() == ["Health", "morning"]
+
+
+def test_habit_tags_patch_and_cleanup(alice):
+    h = make_habit(alice, tags=["a", "b"])
+    r = alice.patch(f"/api/habits/{h['id']}", json={"tags": ["b", "c"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["tags"] == ["b", "c"]
+    assert alice.get("/api/tags").json() == ["b", "c"]  # "a" is gone: no habit uses it
+    # A patch without "tags" leaves them alone.
+    assert alice.patch(f"/api/habits/{h['id']}", json={"name": "Jog"}).json()["tags"] == ["b", "c"]
+    assert alice.patch(f"/api/habits/{h['id']}", json={"tags": []}).json()["tags"] == []
+    assert alice.get("/api/tags").json() == []
+    # Archived habits keep their tags.
+    alice.patch(f"/api/habits/{h['id']}", json={"tags": ["x"]})
+    alice.delete(f"/api/habits/{h['id']}")
+    assert alice.get("/api/tags").json() == ["x"]
+
+
+def test_habit_tags_validation(alice):
+    r = alice.post("/api/habits", json={"name": "Run", "tags": ["x" * 51]})
+    assert r.status_code == 422
+    r = alice.post("/api/habits", json={"name": "Run", "tags": [f"t{i}" for i in range(21)]})
+    assert r.status_code == 422
+
+
+def test_tag_panel_and_data_tags_render(alice):
+    h = make_habit(alice, tags=["sport"])
+    make_habit(alice, name="Read")
+    alice.post("/api/entries", json={"habit_id": h["id"], "date": YESTERDAY.isoformat(), "status": "planned"})
+    for path in ("/", "/habits"):
+        page = alice.get(path).text
+        assert 'id="tag-panel"' in page, path
+        assert 'data-tag="sport"' in page, path
+        assert "data-tags='[\"sport\"]'" in page, path
+        assert "tagfilter.js" in page, path
+
+
+def test_no_tag_panel_without_tags(alice):
+    make_habit(alice)
+    assert 'id="tag-panel"' not in alice.get("/").text
+
+
+def test_missed_pictogram_is_crossed():
+    missed = str(pictograms.render("circle:blue", "missed"))
+    assert "miss-x" in missed and "#e53935" in missed and 'stroke="#000"' in missed
+    assert "miss-x" not in str(pictograms.render("circle:blue", "done"))
