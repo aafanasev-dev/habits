@@ -39,7 +39,7 @@
         <tr><th colspan="2">Habit</th><th class="num">Done</th><th class="num">Missed</th><th class="num">Waiting</th>{% if any_points %}<th class="num">Points</th>{% endif %}</tr>
       </thead>
       {% for r in rows %}
-      <tbody class="stats-habit" data-tags='{{ r.habit.tag_names|tojson }}' data-points="{{ r.points }}">
+      <tbody class="stats-habit" data-tags='{{ r.habit.all_tag_names|tojson }}' data-points="{{ r.points }}">
         <tr>
           <td class="picto-cell">{{ picto_for(r.habit, "done") }}</td>
           <td><strong>{{ r.habit.name }}</strong>{% if r.habit.archived %} <span class="tag">archived</span>{% endif %}</td>

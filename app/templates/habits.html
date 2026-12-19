@@ -29,6 +29,10 @@
           <input class="lv-color" type="color" value="#fdd835" aria-label="Glow color">
           <label class="inline lv-noglow-label"><input class="lv-noglow" type="checkbox"> no glow</label>
           <button type="button" class="btn small ghost lv-remove" aria-label="Remove level">&times;</button>
+          <div class="level-extra">
+            <input class="lv-desc" maxlength="2000" placeholder="Level description (optional)" aria-label="Level description">
+            <input class="lv-tags" list="tag-suggestions" placeholder="Level tags, comma separated" aria-label="Level tags (added to the habit's tags)">
+          </div>
         </div>
       </template>
     </fieldset>
@@ -88,13 +92,13 @@
   </div>
   <ul class="list" id="habit-list">
     {% for h in habits %}
-    <li class="{{ 'archived' if h.archived }}" data-tags='{{ h.tag_names|tojson }}'>
+    <li class="{{ 'archived' if h.archived }}" data-tags='{{ h.all_tag_names|tojson }}'>
       {{ picto_for(h, "done") }}
       <div class="grow">
         <strong>{{ h.name }}</strong>{% for t in h.tag_names %} <span class="tag user-tag">#{{ t }}</span>{% endfor %}{% if h.archived %} <span class="tag">archived</span>{% endif %}
-        {% if h.levels|length > 1 or h.levels[0].alias or h.levels[0].points is not none %}
+        {% if h.levels|length > 1 or h.levels[0].alias or h.levels[0].points is not none or h.levels[0].tags %}
         <div class="level-chips">
-          {% for lvl in h.levels %}<span class="level-chip">{% if lvl.glow_color %}<span class="glow-dot" style="--glow:{{ lvl.glow_color }}"></span>{% endif %}{{ lvl.label() }}{% if lvl.points is not none %} <b>{{ points_label(lvl.points) }}</b>{% endif %}</span>{% endfor %}
+          {% for lvl in h.levels %}<span class="level-chip"{% if lvl.description %} title="{{ lvl.description }}"{% endif %}>{% if lvl.glow_color %}<span class="glow-dot" style="--glow:{{ lvl.glow_color }}"></span>{% endif %}{{ lvl.label() }}{% if lvl.points is not none %} <b>{{ points_label(lvl.points) }}</b>{% endif %}{% for t in lvl.tag_names %} <span class="level-chip-tag">#{{ t }}</span>{% endfor %}</span>{% endfor %}
         </div>
         {% endif %}
         {% if h.description %}<div class="muted">{{ h.description }}</div>{% endif %}

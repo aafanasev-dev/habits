@@ -33,9 +33,23 @@ def picto_for(habit: Habit, state: str = "done", level: HabitLevel | None = None
 
 def levels_json(habit: Habit) -> list[dict]:
     return [
-        {"id": lvl.id, "alias": lvl.alias, "label": lvl.label(), "glow_color": lvl.glow_color, "points": lvl.points}
+        {
+            "id": lvl.id,
+            "alias": lvl.alias,
+            "label": lvl.label(),
+            "glow_color": lvl.glow_color,
+            "points": lvl.points,
+            "description": lvl.description,
+            "tags": lvl.tag_names,  # the level's own extra tags (editor)
+            "effective_tags": lvl.effective_tags,  # habit + level tags (tag filter)
+        }
         for lvl in habit.levels
     ]
+
+
+def level_description(habit: Habit, level: HabitLevel | None) -> str:
+    """The level's own description, else the habit's."""
+    return (level.description if level and level.description else habit.description) or ""
 
 
 def points_label(points: int | None) -> str:
@@ -65,6 +79,7 @@ def static_url(context, path: str) -> str:
 templates.env.globals["static_url"] = static_url
 templates.env.globals["picto_for"] = picto_for
 templates.env.globals["levels_json"] = levels_json
+templates.env.globals["level_description"] = level_description
 templates.env.globals["points_label"] = points_label
 templates.env.globals["render_picto"] = pictograms.render
 templates.env.globals["is_admin"] = lambda user: bool(user) and get_settings().is_admin(user.email)
@@ -170,7 +185,7 @@ def calendar_page(
             {
                 "id": h.id,
                 "name": h.name,
-                "tags": h.tag_names,
+                "tags": h.all_tag_names,
                 "svg": str(picto_for(h, "done")),
                 "levels": [
                     {**lv, "svg": str(picto_for(h, "done", lvl))}
@@ -185,8 +200,8 @@ def calendar_page(
                     "id": e.id,
                     "habit_id": e.habit_id,
                     "name": e.habit.name,
-                    "description": e.habit.description,
-                    "tags": e.habit.tag_names,
+                    "description": level_description(e.habit, e.level),
+                    "tags": e.level.effective_tags,
                     "state": e.display_state(today),
                     "level_id": e.level_id,
                     "level_label": e.level.label() if len(e.habit.levels) > 1 or e.level.alias else "",
@@ -370,7 +385,7 @@ def stats_page(
             "total": total,
             "prev_total": prev_total,
             # For the client-side total under the tag filter.
-            "prev_items": [{"points": r["points"], "tags": r["habit"].tag_names} for r in prev_rows],
+            "prev_items": [{"points": r["points"], "tags": r["habit"].all_tag_names} for r in prev_rows],
             "any_points": any_points,
             "tags": _user_tags(db, user),
         },

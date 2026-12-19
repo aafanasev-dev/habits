@@ -116,7 +116,7 @@ def test_calendar_popup_data_is_escaped(alice):
 
 def test_habit_levels_crud(alice):
     h = make_habit(alice)
-    assert len(h["levels"]) == 1 and h["levels"][0] == {"id": h["levels"][0]["id"], "alias": None, "glow_color": None, "points": None}
+    assert len(h["levels"]) == 1 and h["levels"][0] == {"id": h["levels"][0]["id"], "alias": None, "glow_color": None, "points": None, "description": None, "tags": []}
     assert alice.post("/api/habits", json={"name": "bad", "levels": [{"glow_color": "red"}]}).status_code == 422
     assert alice.post("/api/habits", json={"name": "bad", "levels": []}).status_code == 422
     assert alice.post("/api/habits", json={"name": "bad", "levels": [{}] * 11}).status_code == 422
@@ -424,3 +424,43 @@ def test_stats_empty(alice):
     page = alice.get("/stats").text
     assert "Nothing reported" in page
     assert "Total points" not in page  # no habit has points
+
+
+# ---------- Level descriptions and level tags ----------
+
+def test_level_description_and_tags(alice):
+    h = make_habit(alice, name="Alko", tags=["Bad"], levels=[
+        {"alias": "Drinkic", "description": "  1-2 doze ", "tags": ["Fine", "fine"]},
+        {"alias": "Drink", "description": "", "tags": ["Party", "bad"]},  # "bad" = the habit's Bad tag
+    ])
+    lite, drink = h["levels"]
+    assert (lite["description"], lite["tags"]) == ("1-2 doze", ["Fine"])
+    assert (drink["description"], drink["tags"]) == (None, ["Bad", "Party"])
+    assert alice.get("/api/tags").json() == ["Bad", "Fine", "Party"]  # one "Bad" row, shared
+
+    # A new tag used by the habit and a level in the same save is created once.
+    r = alice.patch(f"/api/habits/{h['id']}", json={"tags": ["Bad", "New"], "levels": [
+        {**lite, "tags": ["New"]}, {**drink, "tags": []}]})
+    assert r.status_code == 200, r.text
+    assert alice.get("/api/tags").json() == ["Bad", "New"]  # Fine and Party were dropped: unused
+
+    # A tag used only by a level is kept.
+    alice.patch(f"/api/habits/{h['id']}", json={"tags": []})
+    assert alice.get("/api/tags").json() == ["New"]
+    assert alice.post("/api/habits", json={"name": "x", "levels": [{"description": "d" * 2001}]}).status_code == 422
+
+
+def test_tag_filter_uses_level_tags(alice):
+    h = make_habit(alice, name="Alko", tags=["Bad"], levels=[
+        {"alias": "Drinkic", "tags": ["Fine"], "description": "1-2 doze"}, {"alias": "Drink"}])
+    lite, drink = (lv["id"] for lv in h["levels"])
+    alice.post("/api/entries", json={"habit_id": h["id"], "level_id": lite, "date": YESTERDAY.isoformat(), "status": "done"})
+    alice.post("/api/entries", json={"habit_id": h["id"], "level_id": drink, "date": TODAY.isoformat(), "status": "done"})
+    cal = alice.get(f"/?month={YESTERDAY:%Y-%m}").text
+    if YESTERDAY.month == TODAY.month:
+        assert "data-tags='[\"Bad\", \"Fine\"]'" in cal  # the Drinkic entry: habit + level tags
+        assert "data-tags='[\"Bad\"]'" in cal  # the Drink entry: habit tags only
+    assert 'data-desc="1-2 doze"' in alice.get(f"/?month={YESTERDAY:%Y-%m}").text
+    habits = alice.get("/habits").text
+    assert "data-tags='[\"Bad\", \"Fine\"]'" in habits  # the habit matches any level's tags
+    assert "#Fine" in habits

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import pictograms
 from app.db import get_db
 from app.deps import current_user, user_today, writable_user
-from app.models import Entry, Habit, HabitLevel, Tag, User, habit_tags
+from app.models import Entry, Habit, HabitLevel, Tag, User, habit_tags, level_tags
 from app.schemas import (
     EntryIn,
     EntryLevel,
@@ -29,7 +29,7 @@ def _own(db: Session, model, obj_id: int, user: User):
     return obj
 
 
-def _set_levels(db: Session, habit: Habit, specs: list[LevelSpec]) -> None:
+def _set_levels(db: Session, habit: Habit, specs: list[LevelSpec], user: User) -> None:
     """Make the habit's levels match the editor's list: update by id, create without id,
     remove the rest. Removing a level that calendar entries use is refused (400)."""
     current = {lvl.id: lvl for lvl in habit.levels}
@@ -48,12 +48,15 @@ def _set_levels(db: Session, habit: Habit, specs: list[LevelSpec]) -> None:
                 f"{'entry' if used == 1 else 'entries'}; it can't be removed.",
             )
     levels = []
+    tag_cache: dict = {}
     for pos, spec in enumerate(specs):
         lvl = current.get(spec.id) if spec.id is not None else HabitLevel()
         lvl.position = pos
         lvl.alias = spec.alias
         lvl.glow_color = spec.glow_color
         lvl.points = spec.points
+        lvl.description = spec.description
+        lvl.tags = _resolve_tags(db, user, spec.tags, tag_cache)
         levels.append(lvl)
     habit.levels = levels  # delete-orphan removes the dropped ones
 
@@ -68,9 +71,13 @@ def _habit_level(habit: Habit, level_id: int | None) -> HabitLevel:
     raise HTTPException(400, "That level does not belong to this habit")
 
 
-def _set_tags(db: Session, habit: Habit, names: list[str], user: User) -> None:
-    """Point the habit at the user's tags with these names (created if new), then drop unused tags."""
-    existing = {t.name.casefold(): t for t in db.scalars(select(Tag).where(Tag.user_id == user.id))}
+def _resolve_tags(db: Session, user: User, names: list[str], cache: dict | None = None) -> list[Tag]:
+    """The user's tags with these names, matched ignoring case; missing ones are created."""
+    existing = cache if cache is not None else {}
+    if not existing:
+        existing.update({t.name.casefold(): t for t in db.scalars(select(Tag).where(Tag.user_id == user.id))})
+        # The session doesn't autoflush: tags created earlier in this request are only in db.new.
+        existing.update({o.name.casefold(): o for o in db.new if isinstance(o, Tag) and o.user_id == user.id})
     tags = []
     for name in names:
         tag = existing.get(name.casefold())
@@ -79,11 +86,19 @@ def _set_tags(db: Session, habit: Habit, names: list[str], user: User) -> None:
             db.add(tag)
             existing[name.casefold()] = tag
         tags.append(tag)
-    habit.tags = tags
+    return tags
+
+
+def _drop_unused_tags(db: Session, user: User) -> None:
+    """Delete the user's tags that neither a habit nor a level uses."""
     db.flush()
-    used = select(habit_tags.c.tag_id)
+    used = select(habit_tags.c.tag_id).union(select(level_tags.c.tag_id))
     for tag in db.scalars(select(Tag).where(Tag.user_id == user.id, Tag.id.not_in(used))):
         db.delete(tag)
+
+
+def _set_tags(db: Session, habit: Habit, names: list[str], user: User) -> None:
+    habit.tags = _resolve_tags(db, user, names)
 
 
 # ---------- Pictograms ----------
@@ -120,8 +135,9 @@ def create_habit(body: HabitIn, user: User = Depends(writable_user), db: Session
         raise HTTPException(400, "New habits can't reuse existing levels")
     habit = Habit(user_id=user.id, **body.model_dump(exclude={"tags", "levels"}))
     db.add(habit)
-    _set_levels(db, habit, body.levels)
-    _set_tags(db, habit, body.tags, user)
+    _set_tags(db, habit, body.tags, user)  # habit tags first: their spelling wins
+    _set_levels(db, habit, body.levels, user)
+    _drop_unused_tags(db, user)
     db.commit()
     return habit
 
@@ -130,11 +146,13 @@ def create_habit(body: HabitIn, user: User = Depends(writable_user), db: Session
 def patch_habit(habit_id: int, body: HabitPatch, user: User = Depends(writable_user), db: Session = Depends(get_db)):
     habit = _own(db, Habit, habit_id, user)
     data = body.model_dump(exclude_unset=True, exclude={"levels"})
-    if body.levels is not None:
-        _set_levels(db, habit, body.levels)
     tags = data.pop("tags", None)
     if tags is not None:
-        _set_tags(db, habit, tags, user)
+        _set_tags(db, habit, tags, user)  # habit tags first: their spelling wins
+    if body.levels is not None:
+        _set_levels(db, habit, body.levels, user)
+    if body.levels is not None or tags is not None:
+        _drop_unused_tags(db, user)
     for key, value in data.items():
         setattr(habit, key, value)
     db.commit()

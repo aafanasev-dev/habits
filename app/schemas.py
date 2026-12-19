@@ -17,40 +17,6 @@ def _check_color(v: str | None) -> str | None:
     return v.lower()
 
 
-class LevelSpec(BaseModel):
-    """One level of a habit, as sent by the habit editor. Without id: a new level."""
-
-    id: int | None = None
-    alias: str | None = Field(default=None, max_length=100)
-    glow_color: str | None = None
-    points: int | None = Field(default=None, ge=-1000, le=1000)
-
-    _color = field_validator("glow_color")(_check_color)
-
-    @field_validator("alias")
-    @classmethod
-    def _alias(cls, v: str | None) -> str | None:
-        v = " ".join(v.split()) if v else ""
-        return v or None
-
-
-class LevelOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    alias: str | None
-    glow_color: str | None
-    points: int | None
-
-
-LevelList = Annotated[list[LevelSpec], Field(min_length=1, max_length=10)]
-
-
-def _check_picto(v: str | None) -> str | None:
-    if v is not None and not pictograms.is_valid(v):
-        raise ValueError("unknown pictogram")
-    return v
-
-
 MAX_TAGS = 20
 MAX_TAG_LEN = 50
 
@@ -74,6 +40,51 @@ def _clean_tags(v: list[str] | None) -> list[str] | None:
     if len(out) > MAX_TAGS:
         raise ValueError(f"a habit can have at most {MAX_TAGS} tags")
     return out
+
+
+class LevelSpec(BaseModel):
+    """One level of a habit, as sent by the habit editor. Without id: a new level."""
+
+    id: int | None = None
+    alias: str | None = Field(default=None, max_length=100)
+    glow_color: str | None = None
+    points: int | None = Field(default=None, ge=-1000, le=1000)
+    description: str | None = Field(default=None, max_length=2000)
+    tags: list[str] = []  # extra tags on top of the habit's tags
+
+    _color = field_validator("glow_color")(_check_color)
+    _tags = field_validator("tags")(_clean_tags)
+
+    @field_validator("description")
+    @classmethod
+    def _desc(cls, v: str | None) -> str | None:
+        v = v.strip() if v else ""
+        return v or None
+
+    @field_validator("alias")
+    @classmethod
+    def _alias(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
+
+
+class LevelOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    alias: str | None
+    glow_color: str | None
+    points: int | None
+    description: str | None
+    tags: list[str] = Field(validation_alias="tag_names")
+
+
+LevelList = Annotated[list[LevelSpec], Field(min_length=1, max_length=10)]
+
+
+def _check_picto(v: str | None) -> str | None:
+    if v is not None and not pictograms.is_valid(v):
+        raise ValueError("unknown pictogram")
+    return v
 
 
 class HabitIn(BaseModel):

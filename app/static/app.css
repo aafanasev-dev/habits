@@ -296,6 +296,11 @@ legend { font-weight: 600; padding: 0 4px; }
 .level-edit-row .lv-alias { flex: 1; min-width: 8em; }
 .level-edit-row .lv-points { width: 5.5em; }
 .level-edit-row .lv-color:disabled { opacity: .35; }
+.level-extra { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; padding-left: 38px; }
+.level-extra .lv-desc { flex: 2; min-width: 12em; }
+.level-extra .lv-tags { flex: 1; min-width: 10em; }
+.level-rows .level-edit-row + .level-edit-row { border-top: 1px dashed var(--border); padding-top: 6px; }
+.level-chip-tag { color: var(--accent); }
 .level-preview { display: inline-flex; width: 32px; justify-content: center; }
 .level-preview .picto { width: 24px; height: 24px; }
 .level-btn { gap: 4px; }

@@ -149,6 +149,8 @@
     row.querySelector(".lv-alias").value = lvl.alias || "";
     row.querySelector(".lv-points").value = lvl.points ?? "";
     row.querySelector(".lv-color").value = lvl.glow_color || "#fdd835";
+    row.querySelector(".lv-desc").value = lvl.description || "";
+    row.querySelector(".lv-tags").value = (lvl.tags || []).join(", ");
     // New levels start without glow; existing ones keep theirs.
     row.querySelector(".lv-noglow").checked = lvl.id ? !lvl.glow_color : !lvl.glow_color && lvl.glow !== true;
     levelRows.appendChild(row);
@@ -169,6 +171,8 @@
         alias: row.querySelector(".lv-alias").value.trim() || null,
         points: pts === "" ? null : Number(pts),
         glow_color: rowGlow(row),
+        description: row.querySelector(".lv-desc").value.trim() || null,
+        tags: row.querySelector(".lv-tags").value.split(",").map(t => t.trim()).filter(Boolean),
       };
     });
   }

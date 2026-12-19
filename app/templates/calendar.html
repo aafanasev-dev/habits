@@ -14,8 +14,8 @@
   <h2>Needs approval <span class="count" id="pending-count">{{ pending|length }}</span></h2>
   <ul>
     {% for e in pending %}
-    <li data-entry="{{ e.id }}" data-tags='{{ e.habit.tag_names|tojson }}'>
-      <span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-level="{{ level_info(e) }}" data-state="pending">{{ picto_for(e.habit, "pending", e.level) }}</span>
+    <li data-entry="{{ e.id }}" data-tags='{{ e.level.effective_tags|tojson }}'>
+      <span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ level_description(e.habit, e.level) }}" data-level="{{ level_info(e) }}" data-state="pending">{{ picto_for(e.habit, "pending", e.level) }}</span>
       <span class="pending-name">{{ e.habit.name }}</span>
       <span class="muted">{{ e.date.strftime("%a %d %b") }}</span>
       <span class="actions">
@@ -60,7 +60,7 @@
       data-date="{{ d.isoformat() }}" aria-label="{{ d.strftime('%A %d %B') }}">
       <span class="daynum">{{ d.day }}</span>
       <span class="day-pictos">
-        {% for e in by_day.get(d, []) %}{% set st = e.display_state(today) %}<span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ e.habit.description }}" data-level="{{ level_info(e) }}" data-state="{{ st }}" data-tags='{{ e.habit.tag_names|tojson }}'>{{ picto_for(e.habit, st, e.level) }}</span>{% endfor %}
+        {% for e in by_day.get(d, []) %}{% set st = e.display_state(today) %}<span class="picto-tip" data-name="{{ e.habit.name }}" data-desc="{{ level_description(e.habit, e.level) }}" data-level="{{ level_info(e) }}" data-state="{{ st }}" data-tags='{{ e.level.effective_tags|tojson }}'>{{ picto_for(e.habit, st, e.level) }}</span>{% endfor %}
       </span>
     </button>
     {% endfor %}{% endfor %}

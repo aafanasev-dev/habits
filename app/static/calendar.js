@@ -70,7 +70,8 @@
     addEl.innerHTML = "";
     const unused = data.habits.filter(h => !usedHabits.has(h.id));
     const visible = (tags) => !window.tagFilter || window.tagFilter.isVisible(tags);
-    const available = unused.filter(h => visible(h.tags));
+    // A habit is offered if any of its levels passes the tag filter.
+    const available = unused.filter(h => h.levels.some(l => visible(l.effective_tags)));
     const filteredOut = unused.length - available.length;
     addTitle.hidden = !data.habits.length;
     if (!data.habits.length) {

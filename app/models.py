@@ -81,6 +81,18 @@ habit_tags = Table(
 )
 
 
+level_tags = Table(
+    "level_tags",
+    Base.metadata,
+    Column("level_id", ForeignKey("habit_levels.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+def _sorted_names(names) -> list[str]:
+    return sorted(set(names), key=str.casefold)
+
+
 class Habit(Base):
     __tablename__ = "habits"
 
@@ -102,7 +114,13 @@ class Habit(Base):
 
     @property
     def tag_names(self) -> list[str]:
-        return sorted((t.name for t in self.tags), key=str.casefold)
+        """The habit's own tags (shared by all its levels)."""
+        return _sorted_names(t.name for t in self.tags)
+
+    @property
+    def all_tag_names(self) -> list[str]:
+        """Habit tags plus every level's extra tags: what the tag filter matches on for the habit."""
+        return _sorted_names([t.name for t in self.tags] + [t.name for lvl in self.levels for t in lvl.tags])
 
 
 class HabitLevel(Base):
@@ -117,8 +135,20 @@ class HabitLevel(Base):
     # Hex color "#RRGGBB"; NULL means "no glow".
     glow_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
     points: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     habit: Mapped["Habit"] = relationship(back_populates="levels")
+    # Extra tags on top of the habit's own tags.
+    tags: Mapped[list[Tag]] = relationship(secondary=level_tags, lazy="selectin", order_by=Tag.name)
+
+    @property
+    def tag_names(self) -> list[str]:
+        return _sorted_names(t.name for t in self.tags)
+
+    @property
+    def effective_tags(self) -> list[str]:
+        """Habit tags plus this level's tags: what an entry of this level is filtered by."""
+        return _sorted_names([t.name for t in self.habit.tags] + [t.name for t in self.tags])
 
     def label(self) -> str:
         return self.alias or f"Level {self.position + 1}"

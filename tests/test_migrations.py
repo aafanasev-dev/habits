@@ -42,3 +42,17 @@ def test_0004_copies_levels_and_round_trips(tmp_path):
         assert [tuple(r) for r in rows] == [("Run", "Huge", "#ff0000"), ("Read", None, None)]
         assert c.execute(text("SELECT count(*) FROM entries")).scalar() == 3
     alembic(url, "upgrade", "head")
+
+
+def test_0005_level_details_round_trip(tmp_path):
+    url = f"sqlite:///{tmp_path}/m5.db"
+    alembic(url, "upgrade", "head")
+    eng = create_engine(url)
+    with eng.connect() as c:
+        cols = {r[1] for r in c.execute(text("PRAGMA table_info(habit_levels)"))}
+        assert "description" in cols
+        assert c.execute(text("SELECT count(*) FROM level_tags")).scalar() == 0
+    alembic(url, "downgrade", "0004")
+    with eng.connect() as c:
+        assert "description" not in {r[1] for r in c.execute(text("PRAGMA table_info(habit_levels)"))}
+    alembic(url, "upgrade", "head")
